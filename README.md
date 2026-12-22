@@ -30,6 +30,7 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 - « Trouver un investissement » (`supabase/functions/trouver-biens`) : recherche via l'API Regroupe Immo, éteinte par défaut et réservée aux comptes de test
 - Tests du serveur : `deno test --allow-env` dans `supabase/functions/importer-annonce` et `supabase/functions/trouver-biens` ; `node tests/catalogue.test.js`
 - Parcours dans un navigateur : `node tests/import-ia.navigateur.js`
+- Photos en grand format : `node tests/photos.navigateur.js`
 
 ## Assistant immobilier (en test)
 

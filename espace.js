@@ -123,7 +123,7 @@ const bloc = (titre, corps, lien) => `<section class="card"><div class="es-t"><h
 function carte(b) {
   const a = b.avis, s = A.suivi(b.id), garde = !!s && s.statut === "favori", li = (c, x, t) => `<li class="${c}"><span class="s" aria-hidden="true">${x}</span><span>${esc(t)}</span></li>`;
   const de = st => a.criteres.filter(c => c.statut === st).map(c => c.detail), forts = a ? de("ok").concat(a.atouts).slice(0, 2) : [], faibles = a ? de("non").concat(de("presque"), a.attention).slice(0, 2) : [], doute = a && !faibles.length ? de("inconnu").slice(0, 1) : [];
-  return `<article class="es-b">${b.photo ? `<img class="ph" src="${esc(b.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="ph">Sans photo</div>`}<div class="es-c">
+  return `<article class="es-b">${b.photo ? `<img class="ph" data-photo tabindex="0" role="button" src="${esc(b.photo)}" alt="Agrandir la photo" loading="lazy" referrerpolicy="no-referrer">` : `<div class="ph">Sans photo</div>`}<div class="es-c">
     <div class="as-bt"><div><p class="prix">${B.eur(b.prix)}</p><p>${esc([maj(b.type), b.surface ? nf(b.surface, 1) + " m²" : b.terrain ? nf(b.terrain) + " m²" : "", b.ville].filter(Boolean).join(" · "))}</p></div>${a && a.note !== null ? `<div class="as-n ${a.groupe}"><b>${a.note}</b><small>sur 100</small></div>` : ""}</div>
     <h3>${esc(b.titre)}</h3>${b.retire ? `<div class="as-al" style="margin:0">Ce bien n'est plus en vente.</div>` : ""}
     <ul class="as-pts">${forts.map(t => li("plus", "+", t)).join("")}${faibles.map(t => li("moins", "−", t)).join("")}${doute.map(t => li("doute", "?", t)).join("")}</ul>
