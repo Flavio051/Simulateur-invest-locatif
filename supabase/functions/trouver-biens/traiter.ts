@@ -5,6 +5,7 @@ import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { chercher, ErreurCatalogue, type Fiche, lireFiche, parametres } from "../_shared/catalogue.ts";
 import { bilan, type Criteres, essentiels, nomDe, type Parcours } from "../_shared/projet.ts";
 import { type BienEtudie, lireBiens } from "../_shared/etude.ts";
+import { lireDemande, secteur } from "../_shared/officiel.ts";
 import { noter } from "../_shared/note.ts";
 import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
 
@@ -59,6 +60,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     return rep(200, { favoris: L.map((x, i) => { const f = fiches[i]; return { ...x, bien: f && { ...sansContact(f), avis: attente && noter(f, attente) } }; }) });
   }
   try {
+    if (d.action === "secteur") { // données publiques autour d'un bien : aucune annonce lue, rien d'enregistré
+      const q = lireDemande(d);
+      return q ? rep(200, await secteur(q, s.appel)) : err(400, "demande", "Commune inconnue.");
+    }
     if (d.id !== undefined) {
       if (typeof d.id !== "string" || !REF.test(d.id)) return err(400, "demande", "Annonce inconnue.");
       const f = await lireFiche(d.id, s.cle, s.appel);

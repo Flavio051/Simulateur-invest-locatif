@@ -148,8 +148,20 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - Le loyer n'est jamais deviné : il vient de l'annonce ou de la personne. Sans loyer, seul le loyer d'équilibre est donné. Une résidence principale n'a ni loyer ni rendement.
 - « Classer par » change l'ordre dans chaque groupe, jamais la note. À note égale : moins de points faibles, puis prix au m². « Loyer pour se payer seul » est le loyer d'équilibre du moteur, affiché par mois ; le classement se fait sur ce loyer divisé par la surface.
 - `_shared/etude.ts` : l'IA reçoit ces chiffres et les écarts déjà calculés. Dans sa réponse, le serveur retire toute phrase qui cite un montant, un pourcentage ou une surface absents de ces données, et le dit. Une question à l'assistant est une seule demande à l'IA.
-- L'IA ne connaît ni les prix ni les loyers du quartier : elle ne peut pas dire si le prix est au niveau du marché.
+- L'IA reçoit le prix médian des ventes de la commune, mais ne connaît ni les prix ni les loyers du quartier : un écart reste un indice.
 - Les conditions de Regroupe Immo (article 10) permettent qu'un assistant IA lise les données pour répondre à ses utilisateurs, si le fournisseur d'IA n'entraîne pas ses modèles avec. À revérifier avant l'ouverture au public et à chaque changement de fournisseur.
+
+### Données officielles
+
+- `_shared/officiel.ts` lit trois services publics, gratuits et sans clé, quand on analyse un bien. Rien n'est enregistré. Il faut redéployer `trouver-biens` et `assistant` avant le site ; aucune table à ajouter.
+  - Ventes passées : [Statistiques DVF](https://www.data.gouv.fr/fr/datasets/statistiques-dvf/), prix médian au m² de la commune. Licence Ouverte 2.0.
+  - Risques : [API Géorisques](https://www.data.gouv.fr/dataservices/api-georisques), 1 000 demandes par minute et par adresse IP.
+  - Urbanisme : [API Carto, module GPU](https://www.data.gouv.fr/dataservices/api-carto-module-geoportail-de-lurbanisme-gpu). Licence Ouverte 2.0.
+- Partent chez ces services : le code de la commune et, si l'annonce la donne au point près, la position du bien. Jamais le compte ni le projet.
+- Chaque bloc affiche sa source, sa date, sa fiabilité et ses limites. Un service en panne ou une donnée absente est dit, jamais remplacé.
+- Aucune zone ne fait dire qu'un terrain est constructible : l'écran renvoie au certificat d'urbanisme.
+- [Les ventes DVF](https://www.data.gouv.fr/datasets/5c4ae55a634f4117716d5656) ne couvrent ni l'Alsace, ni la Moselle, ni Mayotte. Leur réutilisation ne doit permettre ni de retrouver des personnes, ni l'indexation par les moteurs de recherche : seules des statistiques de commune sont affichées, derrière la connexion.
+- Terrains, immeubles, parkings et fonds de commerce : pas de prix au m² publié dans ces statistiques.
 
 ### Tests
 

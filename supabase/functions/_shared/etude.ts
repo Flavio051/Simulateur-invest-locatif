@@ -9,9 +9,10 @@ const CHIFFRES = {
   mensualite: "mensualité du prêt avec assurance, €", cout_credit: "coût total du crédit, €", loyer: "loyer mensuel hors charges indiqué par la personne, €", loyer_equilibre: "loyer mensuel à partir duquel le bien se paie seul, €",
   cashflow: "reste chaque mois après crédit, charges et impôts, € (négatif : à compléter)", cashflow_prudent: "même chose, scénario prudent, €", cashflow_difficile: "même chose, scénario difficile, €",
   charges_copro: "charges de copropriété par an, €", taxe_fonciere: "taxe foncière par an, €", rendement_brut: "rendement brut, %", rendement_net: "rendement net de charges, %", prix_equilibre: "prix d'achat auquel le bien se paierait seul, €",
+  ventes_mediane: "prix médian au m² des ventes passées du même type dans la commune (DVF, cinq ans), €", ventes_nombre: "nombre de ces ventes", ventes_ecart: "écart du prix affiché avec ce prix médian, %",
 } as const;
 export type Chiffre = keyof typeof CHIFFRES;
-export interface BienEtudie { nom: string; type: string; ville: string; dpe: string; chiffres: Partial<Record<Chiffre, number>>; points: string[]; hypotheses: string[]; averifier: string[] }
+export interface BienEtudie { nom: string; type: string; ville: string; dpe: string; chiffres: Partial<Record<Chiffre, number>>; points: string[]; hypotheses: string[]; averifier: string[]; officiel: string[] }
 
 const texte = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\s<>]+/g, " ").trim().slice(0, max) : "";
 const textes = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => texte(x, 200)).filter(Boolean).slice(0, n);
@@ -26,7 +27,7 @@ export function lireBiens(brut: unknown): BienEtudie[] | null {
     if (!c || typeof c !== "object") return null;
     for (const k of Object.keys(CHIFFRES) as Chiffre[]) if (Object.hasOwn(c, k) && typeof c[k] === "number" && Math.abs(c[k]) < 1e9) chiffres[k] = Math.round(c[k] * 100) / 100;
     if (!chiffres.prix) return null;
-    L.push({ nom: `Bien ${"AB"[L.length]}`, type: texte(b.type, 40), ville: texte(b.ville, 80), dpe: /^[A-G]$/.test(b.dpe) ? b.dpe : "", chiffres, points: textes(b.points, 20), hypotheses: textes(b.hypotheses, 12), averifier: textes(b.averifier, 15) });
+    L.push({ nom: `Bien ${"AB"[L.length]}`, type: texte(b.type, 40), ville: texte(b.ville, 80), dpe: /^[A-G]$/.test(b.dpe) ? b.dpe : "", chiffres, points: textes(b.points, 20), hypotheses: textes(b.hypotheses, 12), averifier: textes(b.averifier, 15), officiel: textes(b.officiel, 14) });
   }
   return L;
 }
@@ -36,7 +37,7 @@ export function pourIA(L: BienEtudie[]) {
   const nommes = (c: BienEtudie["chiffres"]) => Object.fromEntries((Object.keys(c) as Chiffre[]).map((k) => [CHIFFRES[k], c[k]]));
   const ecarts: BienEtudie["chiffres"] = {};
   if (L.length === 2) for (const k of Object.keys(L[0].chiffres) as Chiffre[]) if (L[1].chiffres[k] !== undefined) ecarts[k] = Math.round((L[1].chiffres[k]! - L[0].chiffres[k]!) * 100) / 100;
-  return { biens: L.map((b) => ({ nom: b.nom, type: b.type, ville: b.ville, dpe: b.dpe || "non précisé", chiffres: nommes(b.chiffres), accord_avec_le_projet: b.points, hypotheses: b.hypotheses, a_verifier_ou_a_demander: b.averifier })), ...(L.length === 2 ? { "écarts, bien B moins bien A": nommes(ecarts) } : {}) };
+  return { biens: L.map((b) => ({ nom: b.nom, type: b.type, ville: b.ville, dpe: b.dpe || "non précisé", chiffres: nommes(b.chiffres), accord_avec_le_projet: b.points, hypotheses: b.hypotheses, a_verifier_ou_a_demander: b.averifier, ...(b.officiel.length ? { donnees_officielles: b.officiel } : {}) })), ...(L.length === 2 ? { "écarts, bien B moins bien A": nommes(ecarts) } : {}) };
 }
 
 const CITE = /-?\d[\d .,\u00a0\u202f]*(?=\s*(?:k€|€|%|euros?\b|pour cent\b|m²|k\s?euros?\b))/gi;
