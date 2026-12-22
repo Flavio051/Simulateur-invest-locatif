@@ -1,12 +1,22 @@
-// Recherche d'annonces chez le fournisseur, réservée aux comptes de test. Rien n'est enregistré.
+// Recherche d'annonces chez le fournisseur, réservée aux comptes de test. Aucune annonce n'est enregistrée : seulement la référence des biens gardés ou écartés.
 import { type Entree, estTesteur, passer } from "../_shared/porte.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
-import { chercher, ErreurCatalogue, lireFiche, parametres } from "../_shared/catalogue.ts";
+import { chercher, ErreurCatalogue, type Fiche, lireFiche, parametres } from "../_shared/catalogue.ts";
 import { bilan, CHAMPS, type Criteres, type Parcours } from "../_shared/projet.ts";
-import { type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
+import { noter } from "../_shared/note.ts";
+import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
+
+export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null }
+export const FAVORIS_MAX = 20, ECARTES_MAX = 500;
+const REF = /^[0-9a-f-]{36}$/i;
+const sansContact = (f: Fiche) => ({ ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) });
 
 export interface Services extends Entree { testeurs: string[]; cle: string; appel?: typeof fetch;
   projet(user: string, id: string): Promise<{ parcours: Parcours | null; criteres: Criteres } | null>;
+  // Le projet a déjà été vérifié comme étant celui du compte
+  suivis(user: string, projet: string): Promise<Suivi[]>;
+  suivre(user: string, projet: string, s: Suivi): Promise<void>;
+  oublier(user: string, projet: string, ref: string | null): Promise<void>; // null : tous les biens écartés
 }
 
 export async function traiter(req: Request, s: Services): Promise<Response> {
@@ -15,22 +25,51 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   const { user, corps: d, rep, err } = p;
   if (!estTesteur(user, s.testeurs)) return err(403, "test", "La recherche est en phase de test, réservée à quelques comptes.");
   if (!s.cle) return err(503, "cle", "La clé Regroupe Immo n'est pas encore posée sur le serveur.");
+
+  // Garder, écarter, annoter, ou oublier un bien
+  async function suivre(projet: string): Promise<Response> {
+    if (d.bien === null && d.statut === null) { await s.oublier(user.id, projet, null); return rep(200, { ok: true }); }
+    if (typeof d.bien !== "string" || !REF.test(d.bien)) return err(400, "demande", "Annonce inconnue.");
+    if (d.statut === null) { await s.oublier(user.id, projet, d.bien); return rep(200, { ok: true }); }
+    const L = await s.suivis(user.id, projet), avant = L.find((x) => x.ref === d.bien), statut = d.statut ?? avant?.statut;
+    if (statut !== "favori" && statut !== "ecarte") return err(400, "demande", "Demande inconnue.");
+    if (avant?.statut !== statut && L.filter((x) => x.statut === statut).length >= (statut === "favori" ? FAVORIS_MAX : ECARTES_MAX)) return err(409, "limite", statut === "favori" ? `Vous avez déjà ${FAVORIS_MAX} favoris. Retirez-en un pour en ajouter un autre.` : "Trop de biens écartés dans ce projet. Réaffichez-les pour repartir de zéro.");
+    if (d.loyer !== undefined && d.loyer !== null && !(Number.isInteger(d.loyer) && d.loyer > 0 && d.loyer <= 100000)) return err(422, "valeur", "Ce loyer ne convient pas : indiquez un montant par mois, sans centimes.");
+    if (d.commentaire !== undefined && (typeof d.commentaire !== "string" || d.commentaire.length > 1000)) return err(422, "valeur", "Note trop longue : 1 000 caractères au plus.");
+    const suivi: Suivi = { ref: d.bien, statut, commentaire: d.commentaire === undefined ? avant?.commentaire ?? "" : d.commentaire.trim(), loyer: d.loyer === undefined ? avant?.loyer ?? null : d.loyer };
+    await s.suivre(user.id, projet, suivi);
+    return rep(200, { suivi });
+  }
+  // Les favoris sont relus chez le fournisseur : prix du jour, et annonces retirées signalées. Une annonce déjà vue n'est pas décomptée deux fois.
+  async function favoris(projet: string, p: { parcours: Parcours | null; criteres: Criteres }): Promise<Response> {
+    const L = (await s.suivis(user.id, projet)).filter((x) => x.statut === "favori"), fiches: Array<Fiche | null> = [];
+    for (let i = 0; i < L.length; i += 4) fiches.push(...await Promise.all(L.slice(i, i + 4).map((x) => lireFiche(x.ref, s.cle, s.appel))));
+    let attente = null; // projet redevenu incomplet : les favoris restent visibles, sans note
+    if (L.length && p.parcours && p.parcours !== "autre" && bilan(p.parcours, p.criteres).pret) try { attente = (await attenteDe(p.parcours, p.criteres, s.appel)).attente; } catch (e) { if (!(e instanceof ErreurCatalogue)) throw e; }
+    return rep(200, { favoris: L.map((x, i) => { const f = fiches[i]; return { ...x, bien: f && { ...sansContact(f), avis: attente && noter(f, attente) } }; }) });
+  }
   try {
     if (d.id !== undefined) {
-      if (typeof d.id !== "string" || !/^[0-9a-f-]{36}$/i.test(d.id)) return err(400, "demande", "Annonce inconnue.");
+      if (typeof d.id !== "string" || !REF.test(d.id)) return err(400, "demande", "Annonce inconnue.");
       const f = await lireFiche(d.id, s.cle, s.appel);
-      return f ? rep(200, { bien: { ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) } }) : err(404, "bien", "Cette annonce n'existe plus.");
+      return f ? rep(200, { bien: sansContact(f) }) : err(404, "bien", "Cette annonce n'existe plus.");
     }
     if (d.projet !== undefined) { // recherche personnalisée : les critères viennent du projet enregistré, jamais du navigateur
       const p = typeof d.projet === "string" && d.projet.length <= 64 ? await s.projet(user.id, d.projet) : null;
       if (!p) return err(404, "projet", "Ce projet n'existe plus.");
+      const id = d.projet as string;
+      if (d.action === "suivre") return await suivre(id);
+      if (d.action === "favoris") return await favoris(id, p);
+      if (d.action !== undefined) return err(400, "demande", "Demande inconnue.");
       if (p.parcours === "autre") return err(422, "parcours", "La recherche est prête pour l'investissement locatif et la résidence principale. Les autres projets viendront ensuite.");
       const b = bilan(p.parcours, p.criteres);
       if (!p.parcours || !b.pret) return err(422, "incomplet", b.manque.length ? `Il manque : ${b.manque.map((k) => CHAMPS[k].nom.toLowerCase()).join(", ")}.` : p.parcours ? "Confirmez d'abord le lieu, le budget et le type de bien." : "Choisissez d'abord le type de projet.");
       const source: Source = (f) => { const { limite, suite, ...r } = f; return chercher(parametres({ ...r, limite, suite })!, null, s.cle, s.appel); };
       const elargir = ELARGIR.filter((x: Elargi) => Array.isArray(d.elargir) && d.elargir.includes(x));
       const suites = Array.isArray(d.suite) ? d.suite.slice(0, 4).map((x: unknown) => typeof x === "string" && x ? x : null) : null;
-      return rep(200, await rechercher(p.parcours, p.criteres, elargir, suites, source, s.appel));
+      const suivis = await s.suivis(user.id, id);
+      const r = await rechercher(p.parcours, p.criteres, elargir, suites, source, s.appel, new Date(), new Set(suivis.filter((x) => x.statut === "ecarte").map((x) => x.ref)));
+      return rep(200, { ...r, favoris: suivis.filter((x) => x.statut === "favori") });
     }
     const q = parametres(d);
     if (!q) return err(400, "lieu", "Indique une ville, un code postal ou un département.");

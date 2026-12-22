@@ -3533,6 +3533,22 @@ function revInput(k, c) {
   if (k === "ville" || k === "cp") return `<input class="txt rv-v" data-rv="${k}" value="${esc(v)}" maxlength="${k === "cp" ? 5 : 80}"${k === "cp" ? ` inputmode="numeric"` : ""}>`;
   return `<input class="txt rv-v" data-rv="${k}" inputmode="decimal" value="${esc(fmtIn(v, k === "surface" ? 2 : 0))}">`;
 }
+/* Les chiffres d'une annonce dans une simulation : même règle pour l'écran de vérification et pour l'analyse de l'assistant */
+function poserChamps(S, c) {
+  if ("prix" in c) { S.prix = c.prix; S.variationPrix = 0; }
+  if ("agence" in c) { S.agenceMode = "fixe"; S.agence = c.agence; }
+  if ("surface" in c) S.surface = c.surface;
+  if ("typeBien" in c) S.typeBien = c.typeBien === "maison" ? "maison" : "appartement";
+  if ("ville" in c) S.ville = c.ville;
+  if (c.cp && /^\d{5}$/.test(c.cp)) S.adresse = (c.cp + " " + (c.ville || S.ville)).trim();
+  if ("dpe" in c) S.dpe = c.dpe;
+  if ("etat" in c) { if (c.etat === "neuf") S.notaireType = "neuf"; else { S.notaireType = "ancien"; S.etat = c.etat; } }
+  if ("copro" in c) S.copro = { mode: "an", v: c.copro };
+  if ("tf" in c) S.tf = { mode: "an", v: c.tf };
+  if ("loyer" in c) S.loyer = c.loyer;
+  if ("travaux" in c) S.travaux = c.travaux;
+  if (("copro" in c || "tf" in c) && S.mode === "rapide") S.mode = "complet"; // les vraies charges ne servent qu'en simulation complète
+}
 function ouvrirRevue(r) {
   REV = r;
   const ch = REV_CH.filter(([k]) => r.champs[k]);
@@ -3568,19 +3584,7 @@ function appliquerRevue() {
   const vierge = S.prix == null && S.surface == null && !S.annonce;
   if (cible === "nouvelle") newSim();
   if (r.depart && (cible === "nouvelle" || vierge)) Object.assign(S, clone(r.depart)); // bien venu de la recherche : jamais sur une simulation déjà remplie
-  if ("prix" in c) { S.prix = c.prix; S.variationPrix = 0; }
-  if ("agence" in c) { S.agenceMode = "fixe"; S.agence = c.agence; }
-  if ("surface" in c) S.surface = c.surface;
-  if ("typeBien" in c) S.typeBien = c.typeBien === "maison" ? "maison" : "appartement";
-  if ("ville" in c) S.ville = c.ville;
-  if (c.cp && /^\d{5}$/.test(c.cp)) S.adresse = (c.cp + " " + (c.ville || S.ville)).trim();
-  if ("dpe" in c) S.dpe = c.dpe;
-  if ("etat" in c) { if (c.etat === "neuf") S.notaireType = "neuf"; else { S.notaireType = "ancien"; S.etat = c.etat; } }
-  if ("copro" in c) S.copro = { mode: "an", v: c.copro };
-  if ("tf" in c) S.tf = { mode: "an", v: c.tf };
-  if ("loyer" in c) S.loyer = c.loyer;
-  if ("travaux" in c) S.travaux = c.travaux;
-  if (("copro" in c || "tf" in c) && S.mode === "rapide") S.mode = "complet"; // les vraies charges ne servent qu'en simulation complète
+  poserChamps(S, c);
   S.name = nomAnnonce(r, c);
   const champs = {};
   for (const [k, sk] of [["prix", "prix"], ["agence", "agence"], ["surface", "surface"], ["copro", "copro.v"], ["tf", "tf.v"], ["loyer", "loyer"], ["travaux", "travaux"]]) if (k in c) champs[sk] = c[k];
@@ -4190,12 +4194,13 @@ const donnees = {
     if ($("#sims")) $("#sims").innerHTML = simList();
   }
 };
-// Ce dont ia.js, cloud.js et assistant.js ont besoin : l'écran de vérification, la fenêtre et les données enregistrées, pas le moteur de calcul
-window.BilanLocatif = { donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
+// Ce dont ia.js, cloud.js, analyse.js et assistant.js ont besoin. « moteur » : le calcul du simulateur, appelé tel quel par analyse.js
+window.BilanLocatif = { moteur: { simuler, scenarios, NOUVELLE_SIM, poserChamps, loyerEquilibreDe, prixEquilibreDe }, donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
 })();
 </script>
 <script src="ia.js"></script>
 <script src="cloud.js"></script>
+<script src="analyse.js"></script>
 <script src="assistant.js"></script>
 
 </body>

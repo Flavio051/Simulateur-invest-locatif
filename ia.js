@@ -246,5 +246,5 @@ if (/[#&](access_token|error_description)=/.test(location.hash)) {
     const defaut = conf.catalogueActif ? "recherche" : conf.importActif !== false ? "import" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
   }).catch(() => {});
 }
-racine.BilanCompte = { charger, session, avecCompte, ecrans, voirBien };
+racine.BilanCompte = { charger, session, avecCompte, ecrans, voirBien, depuisFiche };
 })(typeof window === "undefined" ? {} : window);

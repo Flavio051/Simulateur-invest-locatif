@@ -16,7 +16,7 @@ export const ELARGIR = ["budget", "rayon", "surface", "pieces", "types"] as cons
 export type Elargi = typeof ELARGIR[number];
 export interface Proposition { cle: Elargi; texte: string }
 export interface Resultat {
-  biens: Array<Bien & { avis: Note }>; ecartes: Record<string, number>; lus: number; total: number | null; plafonne: boolean; suite: Array<string | null> | null;
+  biens: Array<Bien & { avis: Note }>; masques: number; ecartes: Record<string, number>; lus: number; total: number | null; plafonne: boolean; suite: Array<string | null> | null;
   lieux: string[]; inconnus: string[]; filtres: string[]; elargi: string[]; propositions: Proposition[]; nonCompares: string[]; aConfirmer: string[]; remarques: string[];
 }
 // Les critères qui jouent sur la recherche ou sur la note ; les autres (objectif, foyer, apport…) guident seulement la conversation
@@ -37,16 +37,21 @@ export function lireTypes(t: string): { types: string[]; autres: boolean } {
   return { types: TYPES.filter((x) => L.has(x)), autres };
 }
 
-export async function rechercher(parcours: Parcours, c: Criteres, elargir: Elargi[], suites: Array<string | null> | null, source: Source, appel: typeof fetch = fetch, maintenant = new Date()): Promise<Resultat> {
-  const k = (cle: string) => compte(c, cle, parcours), n = (cle: string) => { const v = k(cle)?.valeur; return typeof v === "number" && v > 0 ? v : null; };
-  const { types, autres } = lireTypes(String(k("type_bien")?.valeur ?? ""));
+/** Ce que le projet attend d'un bien, lieux et types compris. Refuse clairement un projet que la recherche ne couvre pas. */
+export async function attenteDe(parcours: Parcours, c: Criteres, appel: typeof fetch = fetch): Promise<{ attente: Attente; L: Lieux; autres: boolean }> {
+  const k = (cle: string) => compte(c, cle, parcours)?.valeur, rayon = k("rayon");
+  const { types, autres } = lireTypes(String(k("type_bien") ?? ""));
   if (!types.length) throw new ErreurCatalogue("La recherche couvre pour l'instant les appartements, les maisons et les immeubles. Précisez le type de bien dans votre projet.", 422);
-  const L: Lieux = await lireLieux(String(k("zones")?.valeur ?? ""), appel);
+  const L: Lieux = await lireLieux(String(k("zones") ?? ""), appel);
   if (!L.lieux.length) throw new ErreurCatalogue(`Lieu non reconnu : ${L.inconnus.join(", ") || "aucun"}. Indiquez une ville, un code postal ou un département.`, 422);
+  return { attente: { parcours, criteres: c, lieux: L.lieux, types, rayon: typeof rayon === "number" && rayon > 0 ? rayon : null, evites: lireEvites(String(k("redhibitoires") ?? "")) }, L, autres };
+}
 
-  const veut = (e: Elargi) => elargir.includes(e), rayon = n("rayon"), budget = n("budget_max"), remarques: string[] = [], filtres: string[] = [], elargi: string[] = [];
-  const evites = lireEvites(String(k("redhibitoires")?.valeur ?? ""));
-  const attente: Attente = { parcours, criteres: c, lieux: L.lieux, types, rayon, evites };
+export async function rechercher(parcours: Parcours, c: Criteres, elargir: Elargi[], suites: Array<string | null> | null, source: Source, appel: typeof fetch = fetch, maintenant = new Date(), retires: Set<string> = new Set()): Promise<Resultat> {
+  const k = (cle: string) => compte(c, cle, parcours), n = (cle: string) => { const v = k(cle)?.valeur; return typeof v === "number" && v > 0 ? v : null; };
+  const { attente, L, autres } = await attenteDe(parcours, c, appel), { types, rayon, evites } = attente;
+
+  const veut = (e: Elargi) => elargir.includes(e), budget = n("budget_max"), remarques: string[] = [], filtres: string[] = [], elargi: string[] = [];
   // Un critère indispensable filtre à sa valeur, un important à 10 % près ou une pièce près, un souhaité compte seulement dans la note
   const seuil = (cle: string, sens: 1 | -1, souple: boolean) => { const v = n(cle), i = k(cle)?.importance; return v === null || i === "souhaite" ? null : i === "important" || souple ? v * (1 + sens * 0.1) : v; };
   const f: Omit<Filtres, "limite"> = { types: veut("types") ? ["appartement", "maison"].concat(types.includes("immeuble") ? ["immeuble"] : []) : types };
@@ -76,9 +81,10 @@ export async function rechercher(parcours: Parcours, c: Criteres, elargir: Elarg
 
   const limite = Math.floor(PAR_PAGE / groupes.length);
   const pages = await Promise.all(groupes.map((g, i) => suites && !suites[i] ? null : source({ ...f, ...g, limite, suite: suites?.[i] ?? undefined })));
-  const lues = pages.filter((p) => p !== null), ecartes: Record<string, number> = {}, vus = new Set<string>(), biens: Resultat["biens"] = [];
+  const lues = pages.filter((p) => p !== null), ecartes: Record<string, number> = {}, vus = new Set<string>(), biens: Resultat["biens"] = []; let masques = 0;
   for (const b of lues.flatMap((p) => p.biens)) {
     if (vus.has(b.id)) continue; vus.add(b.id);
+    if (retires.has(b.id)) { masques++; continue; } // écarté à la main
     const raison = ecarte(b, evites);
     if (raison) { ecartes[raison] = (ecartes[raison] || 0) + 1; continue; }
     const avis = noter(b, { ...attente, neuf: f.neuf === "neuf" }, maintenant);
@@ -97,7 +103,7 @@ export async function rechercher(parcours: Parcours, c: Criteres, elargir: Elarg
     p("types", types.length === 1 && types[0] !== "immeuble", types[0] === "maison" ? "Appartements aussi" : "Maisons aussi");
   }
   return {
-    biens, ecartes, lus: lues.reduce((s, p) => s + p.lus, 0), total: pages.length === 1 ? pages[0]?.total ?? null : null, plafonne: pages.some((p) => p?.plafonne), suite: suite.some(Boolean) ? suite : null,
+    biens, masques, ecartes, lus: lues.reduce((s, p) => s + p.lus, 0), total: pages.length === 1 ? pages[0]?.total ?? null : null, plafonne: pages.some((p) => p?.plafonne), suite: suite.some(Boolean) ? suite : null,
     lieux: L.lieux.map((l) => l.nom), inconnus: L.inconnus, filtres, elargi, propositions, remarques,
     nonCompares: NON_COMPARES.filter((x) => k(x) && !compares.has(x)).map((x) => CHAMPS[x].nom), aConfirmer: Object.keys(c).filter((x) => concerne(x, parcours) && c[x].origine === "deduit" && JOUENT.includes(x)).map((x) => CHAMPS[x].nom),
   };
