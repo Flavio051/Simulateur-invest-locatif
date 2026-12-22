@@ -60,13 +60,14 @@ const garder = t => { try { t ? localStorage.setItem(BROUILLON, t.slice(0, 30000
 const dire = (t, err) => { const m = $(".ia-msg"); if (m) { m.className = "msg ia-msg" + (err ? " err" : ""); m.textContent = t; } };
 
 async function ouvrir() { await avecCompte("Importer une annonce avec l'IA", formulaire); }
-async function avecCompte(titre, suite) {
+async function avecCompte(titre, suite, alerte) {
   const n = ++ouverture;
   B.openModal(B.mHead(titre) + `<p class="hint">Chargement…</p>`);
   let s = null;
   try { s = await session(); } catch (e) { if (n === ouverture) B.openModal(B.mHead(titre) + `<p class="msg err">Connexion impossible. Vérifie ton réseau, ou utilise le copier-coller classique.</p>`); return; }
   if (n !== ouverture || document.querySelector("#modal").hidden) return;
-  s ? suite(s) : connexion(titre);
+  if (s) return suite(s);
+  connexion(titre); if (alerte) dire(alerte, true);
 }
 function connexion(titre) {
   B.openModal(B.mHead(titre || "Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Entre ton e-mail : tu reçois un lien pour te connecter. Pas de mot de passe, et aucun compte Claude ou ChatGPT à avoir.</p>
@@ -227,6 +228,10 @@ document.addEventListener("submit", async e => {
 // Retour depuis le lien reçu par e-mail
 if (/[#&](access_token|error_description)=/.test(location.hash)) {
   const echec = /error_description=/.test(location.hash);
-  charger().then(c => c.auth.getSession()).then(() => { if (echec) B.toast("Ce lien de connexion a expiré : demandes-en un nouveau."); history.replaceState(null, "", location.pathname + location.search); ouvrir(); }).catch(() => {});
+  charger().then(c => c.auth.getSession()).then(() => {
+    history.replaceState(null, "", location.pathname + location.search);
+    const alerte = echec ? "Ce lien a déjà servi ou a expiré. Demande un nouvel e-mail, et n'ouvre que le dernier reçu." : "";
+    if (conf.importActif === false && conf.catalogueActif) avecCompte(TROUVER, ecranTrouver, alerte); else avecCompte("Importer une annonce avec l'IA", formulaire, alerte);
+  }).catch(() => {});
 }
 })(typeof window === "undefined" ? {} : window);
