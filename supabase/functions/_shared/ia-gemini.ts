@@ -12,12 +12,12 @@ function epuise(e: any): Epuise {
   return new Epuise(quotas.some((q: { quotaId?: string }) => /PerDay/i.test(q?.quotaId || "")) ? "jour" : "minute");
 }
 
-export function gemini(o: { cle: string; modeles?: string[]; payant?: boolean; fetch?: typeof fetch; attente?: number }): Fournisseur {
+export function gemini(o: { cle: string; modeles?: string[]; payant?: boolean; fetch?: typeof fetch; attente?: number; relais?: number }): Fournisseur {
   const modeles = o.modeles?.length ? o.modeles : MODELES, aller = o.fetch ?? fetch;
-  async function appel(modele: string, methode: string, corps: unknown, delai: number) {
+  async function appel(modele: string, methode: string, corps: unknown, delai: number, stop: AbortSignal) {
     let r: Response;
     try {
-      r = await aller(API + encodeURIComponent(modele) + ":" + methode, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": o.cle }, body: JSON.stringify(corps), signal: AbortSignal.timeout(delai) });
+      r = await aller(API + encodeURIComponent(modele) + ":" + methode, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": o.cle }, body: JSON.stringify(corps), signal: AbortSignal.any([AbortSignal.timeout(delai), stop]) });
       if (r.ok) return await r.json();
     } catch (e) {
       throw new Surcharge(`gemini injoignable ${modele} ${e instanceof Error ? e.name : ""}`);
@@ -28,21 +28,21 @@ export function gemini(o: { cle: string; modeles?: string[]; payant?: boolean; f
     if (r.status === 401 || r.status === 403 || JSON.stringify(e?.error?.details ?? "").includes("API_KEY_INVALID")) throw new CleRefusee(motif);
     throw new Error(motif);
   }
-  async function essayer(modele: string, d: Demande, delai: number): Promise<Sortie> {
+  async function essayer(modele: string, d: Demande, delai: number, stop: AbortSignal): Promise<Sortie> {
     const contents = d.tours.map((t, i) => ({
       role: t.auteur === "personne" ? "user" : "model",
       parts: [...(i === d.tours.length - 1 ? d.fichiers ?? [] : []).map((f) => ({ inlineData: { mimeType: f.type, data: f.data } })), { text: t.texte }],
     }));
     const base = { systemInstruction: { parts: [{ text: d.consigne }] }, contents };
     if (d.entreeMax) {
-      const n = await appel(modele, "countTokens", { generateContentRequest: { model: "models/" + modele, ...base } }, Math.min(delai, 15_000));
+      const n = await appel(modele, "countTokens", { generateContentRequest: { model: "models/" + modele, ...base } }, Math.min(delai, 15_000), stop);
       if (n.totalTokens > d.entreeMax) throw new TropLong();
     }
     const r = await appel(modele, "generateContent", {
       ...base,
       store: false, // pas de journal des échanges dans le projet Google
       generationConfig: { maxOutputTokens: d.sortieMax, thinkingConfig: { thinkingLevel: d.effort.toUpperCase() }, responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: d.schema } } },
-    }, delai);
+    }, delai, stop);
     const u = r.usageMetadata ?? {}, c = r.candidates?.[0];
     const conso: Conso = { modele: r.modelVersion || modele, entree: u.promptTokenCount ?? 0, sortie: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) };
     if (c?.finishReason !== "STOP") throw new Illisible(String(c?.finishReason || r.promptFeedback?.blockReason || "vide"), conso);
@@ -52,20 +52,35 @@ export function gemini(o: { cle: string; modeles?: string[]; payant?: boolean; f
     nom: "Google (Gemini)",
     testSeul: !o.payant,
     async generer(d) {
-      // La fonction doit répondre avant 150 s : deux tours des modèles, arrêtés à 110 s. Une conversation n'attend pas un modèle plus de 25 s.
-      const fin = Date.now() + 110_000, delai = d.effort === "low" ? 25_000 : 50_000, epuises = new Map<string, Epuise>();
+      // La fonction doit répondre avant 150 s : deux tours des modèles, arrêtés à 110 s.
+      const rapide = d.effort === "low", fin = Date.now() + 110_000, delai = rapide ? 40_000 : 60_000, relais = o.relais ?? (rapide ? 7_000 : 20_000);
+      const epuises = new Map<string, Epuise>();
       let surcharge: Surcharge | undefined;
       for (let tour = 1; tour <= 2; tour++) {
-        for (const m of modeles) {
-          const reste = fin - Date.now();
-          if (epuises.has(m) || reste < 5000) continue;
-          try { return await essayer(m, d, Math.min(delai, reste)); }
-          catch (e) {
-            if (e instanceof Epuise) epuises.set(m, e);
-            else if (e instanceof Surcharge) { surcharge = e; console.warn(e.message); }
-            else throw e;
-          }
-        }
+        const L = modeles.filter((m) => !epuises.has(m));
+        // Le suivant part si le précédent échoue, ou s'il tarde : la première réponse gagne et les autres appels sont coupés
+        const s = await new Promise<Sortie | null>((ok, ko) => {
+          const stop = new AbortController();
+          let i = 0, enCours = 0, minuteur: ReturnType<typeof setTimeout> | undefined;
+          const finir = () => { clearTimeout(minuteur); stop.abort(); };
+          const lancer = () => {
+            clearTimeout(minuteur);
+            const reste = fin - Date.now();
+            if (i >= L.length || reste < 5000) { if (!enCours) ok(null); return; }
+            const m = L[i++]; enCours++;
+            if (i < L.length) minuteur = setTimeout(lancer, relais);
+            essayer(m, d, Math.min(delai, reste), stop.signal).then((r) => { finir(); ok(r); }, (e) => {
+              enCours--;
+              if (stop.signal.aborted) return;
+              if (e instanceof Epuise) epuises.set(m, e);
+              else if (e instanceof Surcharge) { surcharge = e; console.warn(e.message); }
+              else { finir(); ko(e); return; }
+              lancer();
+            });
+          };
+          lancer();
+        });
+        if (s) return s;
         if (epuises.size === modeles.length) break;
         if (tour === 1) await pause(o.attente ?? 2000);
       }
