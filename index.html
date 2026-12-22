@@ -844,7 +844,18 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
 .rv-c input{margin-top:2px;width:16px;height:16px;accent-color:var(--accent);flex:none}
 .rv-c small{display:block;font-weight:400;font-size:12px;color:var(--muted);line-height:1.4;margin-top:1px}
 .rv-r:has(input[type=checkbox]:not(:checked)) .rv-i,.rv-r:has(input[type=checkbox]:not(:checked)) .rv-l{opacity:.4}
-.ia-l{margin:6px 0 0;padding-left:18px;font-size:13px}
+.ia-l{list-style:none;margin:6px 0 0;padding:0;font-size:13px;display:grid;gap:6px}
+.ia-l li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center}
+.ia-l li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ia-l img,.ia-pdf{width:44px;height:34px;object-fit:cover;border-radius:6px;background:var(--surface-3)}
+.ia-pdf{display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--muted)}
+.rv-ph figure{flex:none;margin:0;font-size:12px;color:var(--muted);text-align:center}
+.rv-ph figure img{display:block;width:132px}
+.rv-plus{margin-top:12px}
+.rv-plus summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:6px 0}
+.rv-nom{font-weight:600;font-size:13.5px}
+.rv-nom small{display:block;font-weight:400;font-size:12px;color:var(--muted);line-height:1.4;margin-top:1px}
+.rv-l.s-vide{background:var(--surface-2);color:var(--muted)}
 .rv-i{display:flex;align-items:center;gap:6px}
 .rv-i .txt,.rv-i .selbox{margin:0;padding:6px 9px;font-variant-numeric:tabular-nums}
 .rv-i .selbox{padding-right:28px}
@@ -3286,7 +3297,8 @@ function annoncePropre(a) {
   // Import avec l'IA : d'où vient chaque valeur validée (absent des annonces importées autrement)
   const sources = (Array.isArray(a.sources) ? a.sources : []).slice(0, 20).filter(x => x && /^[a-z]{2,10}$/i.test(x.k)).map(x => ({ k: x.k, v: typeof x.v === "number" ? x.v : str(x.v, 80), lu: typeof x.lu === "number" ? x.lu : str(x.lu, 80),
     src: str(x.src, 10), statut: str(x.statut, 10), confiance: str(x.confiance, 10), citation: str(x.citation, 200) }));
-  return { ...(sources.length ? { sources } : {}), url: /^https?:\/\//.test(a.url || "") ? str(a.url, 600) : "", site: str(a.site, 40), titre: str(a.titre, 140), desc: str(a.desc, 3000),
+  const observations = (Array.isArray(a.observations) ? a.observations : []).slice(0, 12).filter(o => o && o.element && o.constat).map(o => ({ element: str(o.element, 60), constat: str(o.constat, 240), travaux: str(o.travaux, 10), prudence: o.prudence === true }));
+  return { ...(sources.length ? { sources } : {}), ...(observations.length ? { observations } : {}), url: /^https?:\/\//.test(a.url || "") ? str(a.url, 600) : "", site: str(a.site, 40), titre: str(a.titre, 140), desc: str(a.desc, 3000),
     photos: (Array.isArray(a.photos) ? a.photos : []).filter(u => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 20).map(u => u.slice(0, 500)),
     publieLe: date(a.publieLe), modifieLe: date(a.modifieLe), le: date(a.le), infos, champs };
 }
@@ -3533,6 +3545,29 @@ function revInput(k, c) {
   if (k === "ville" || k === "cp") return `<input class="txt rv-v" data-rv="${k}" value="${esc(v)}" maxlength="${k === "cp" ? 5 : 80}"${k === "cp" ? ` inputmode="numeric"` : ""}>`;
   return `<input class="txt rv-v" data-rv="${k}" inputmode="decimal" value="${esc(fmtIn(v, k === "surface" ? 2 : 0))}">`;
 }
+/* Import avec l'IA : les autres informations de la fiche, elles aussi vérifiables et corrigeables */
+const REV_INFOS = [["pieces", "Pièces"], ["chambres", "Chambres"], ["etage", "Étage (0 : rez-de-chaussée)"], ["ascenseur", "Ascenseur"], ["annee", "Année de construction"], ["surfaceExterieure", "Surface extérieure", "m²"], ["ges", "GES"], ["adresse", "Adresse"]];
+const REV_VIDES = ["prix", "surface", "copro", "tf", "loyer"];
+function revInfos(r) {
+  const L = REV_INFOS.filter(([k]) => r.infos[k] != null && r.infos[k] !== ""); if (!L.length) return "";
+  return `<details class="rv-plus"${L.some(([k]) => r.infosIA[k] && !revSur(r.infosIA[k])) ? " open" : ""}><summary>Autres informations de la fiche (${L.length})</summary><div class="rv ia">${L.map(([k, lab, u]) => {
+    const c = r.infosIA[k] || { v: r.infos[k], src: "texte" }, sur = revSur(c) && c.autre == null, v = r.infos[k], at = `data-ri="${k}" aria-label="${esc(lab)}"`;
+    const note = c.autre != null ? `L'IA trouve ${typeof c.autre === "boolean" ? (c.autre ? "oui" : "non") : c.autre} : compare avec l'annonce.` : c.src === "ia" ? revCite(k, c) : "";
+    const champ = k === "ascenseur" ? `<select class="selbox rv-v" ${at}><option value="oui"${v === true ? " selected" : ""}>Oui</option><option value="non"${v === false ? " selected" : ""}>Non</option></select>`
+      : k === "ges" ? `<select class="selbox rv-v" ${at}>${"ABCDEFG".split("").map(l => `<option${l === v ? " selected" : ""}>${l}</option>`).join("")}</select>`
+      : `<input class="txt rv-v" ${at}${k === "adresse" ? ` maxlength="79"` : ` inputmode="decimal"`} value="${esc(k === "annee" || k === "adresse" ? v : fmtIn(v, 2))}">`;
+    return `<div class="rv-r"><label class="rv-c"><input type="checkbox" data-ri-on="${k}"${sur ? " checked" : ""}><span>${esc(lab)}${note ? `<small>${esc(note)}</small>` : ""}</span></label><div class="rv-i">${champ}${u ? `<span class="u">${u}</span>` : ""}</div><span class="rv-l s-${c.src}${sur ? "" : " s-doute"}">${c.autre != null ? "à vérifier" : revTag(c)}</span></div>`;
+  }).join("")}</div></details>`;
+}
+function lireInfosRevue(r) {
+  const I = Object.assign({}, r.infos);
+  $$("#dialog [data-ri-on]").forEach(cb => {
+    const k = cb.dataset.riOn, inp = $(`#dialog [data-ri="${k}"]`), v = inp.value.trim(); delete I[k]; if (!cb.checked || !v) return;
+    if (k === "ascenseur") I[k] = v === "oui"; else if (k === "ges" || k === "adresse") I[k] = v; else { const n = parseNum(v); if (n !== null && n >= 0) I[k] = n; }
+  });
+  return I;
+}
+const obsHTML = L => `<div class="list">${L.map(o => `<div class="r"><span><b>${esc(o.element)}</b>${o.photo ? ` (photo ${o.photo})` : ""} : ${esc(o.constat)}${o.prudence ? `<br><small>À faire vérifier par un professionnel : une photo ne suffit pas.</small>` : ""}</span><b>${o.travaux === "probable" ? "Travaux probables" : o.travaux === "possible" ? "Travaux possibles" : "Rien d'apparent"}</b></div>`).join("")}</div><p class="hint">Une photo ne montre pas l'électricité, la plomberie, la toiture ou l'humidité : fais vérifier en visite.</p>`;
 /* Les chiffres d'une annonce dans une simulation : même règle pour l'écran de vérification et pour l'analyse de l'assistant */
 function poserChamps(S, c) {
   if ("prix" in c) { S.prix = c.prix; S.variationPrix = 0; }
@@ -3554,14 +3589,15 @@ function ouvrirRevue(r) {
   const ch = REV_CH.filter(([k]) => r.champs[k]);
   const manque = [!r.champs.prix && "le prix", !r.champs.surface && "la surface", !r.champs.loyer && "le loyer", !r.champs.copro && "les charges de copropriété", !r.champs.tf && "la taxe foncière (demande-la au vendeur)"].filter(Boolean);
   const vide = S.prix == null && S.surface == null && !S.annonce;
-  const ph = r.photos || [];
+  const ph = r.photos || [], ap = r.apercus || [], vides = r.ia ? REV_CH.filter(([k]) => REV_VIDES.includes(k) && !r.champs[k]) : [];
   openModal(mHead("Voilà ce qu'on a trouvé") +
-    `<div class="rv-top">${ph.length ? `<div class="rv-ph">${ph.slice(0, 6).map((u, i) => `<img src="${esc(u)}" alt="" loading="${i < 3 ? "eager" : "lazy"}" referrerpolicy="no-referrer">`).join("")}${ph.length > 6 ? `<span>+${ph.length - 6}</span>` : ""}</div>` : ""}
-      <div class="rv-t"><b>${esc(r.titre || "Annonce")}</b><span>${esc([r.site, r.publieLe ? jourLabel(r.publieLe) : ""].filter(Boolean).join(" · "))}${ph.length ? " · " + plural(ph.length, "photo") : ""}</span></div></div>
+    `<div class="rv-top">${ap.length ? `<div class="rv-ph">${ap.map((u, i) => `<figure><img src="${esc(u)}" alt="Ta photo ${i + 1}"><figcaption>Photo ${i + 1}</figcaption></figure>`).join("")}</div>` : ph.length ? `<div class="rv-ph">${ph.slice(0, 6).map((u, i) => `<img src="${esc(u)}" alt="" loading="${i < 3 ? "eager" : "lazy"}" referrerpolicy="no-referrer">`).join("")}${ph.length > 6 ? `<span>+${ph.length - 6}</span>` : ""}</div>` : ""}
+      <div class="rv-t"><b>${esc(r.titre || "Annonce")}</b><span>${esc([r.site, r.publieLe ? jourLabel(r.publieLe) : ""].filter(Boolean).join(" · "))}${ph.length && !ap.length ? " · " + plural(ph.length, "photo") : ""}</span></div></div>
     <p class="hint" style="margin:10px 0 4px">Vérifie chaque chiffre : décoche ce qui est faux, corrige si besoin. <span class="rv-l s-site">annonce</span> : donnée du site ; <span class="rv-l s-texte">texte</span> : lu dans la description.${r.ia ? ` <span class="rv-l s-ia">IA</span> : lu par l'IA, avec le passage cité. Ce qui est <span class="rv-l s-doute">estimé</span> ou <span class="rv-l s-doute">à vérifier</span> n'est pas coché.` : ""}</p>
     <div class="rv${r.ia ? " ia" : ""}">${ch.map(([k, lab, u]) => { const c = r.champs[k], note = c.src === "ia" ? revCite(k, c) : revNote(k, c, r); return `<div class="rv-r"><label class="rv-c"><input type="checkbox" data-rv-on="${k}"${revSur(c) ? " checked" : ""}><span>${esc(lab)}${note ? `<small>${esc(note)}</small>` : ""}</span></label><div class="rv-i">${revInput(k, c)}${u ? `<span class="u">${esc(u)}</span>` : ""}</div><span class="rv-l s-${c.src}${revSur(c) ? "" : " s-doute"}">${revTag(c)}</span></div>`; }).join("")}</div>
-    ${r.observations && r.observations.length ? `<div class="rt" style="margin-top:12px">Ce qui se voit sur les photos</div><div class="list">${r.observations.map(o => `<div class="r"><span><b>${esc(o.element)}</b> : ${esc(o.constat)}</span><b>${o.travaux === "probable" ? "Travaux probables" : o.travaux === "possible" ? "Travaux possibles" : "Rien d'apparent"}</b></div>`).join("")}</div><p class="hint">Une photo ne montre pas l'électricité, la plomberie, la toiture ou l'humidité : fais vérifier en visite.</p>` : ""}
-    ${manque.length ? `<p class="note" style="margin-top:12px"><b>Pas dans l'annonce :</b> ${esc(manque.join(", "))}. ${r.champs.loyer ? "" : "Pour le loyer, le simulateur te donne juste après le loyer d'équilibre et les annonces de location comparables."}</p>` : ""}
+    ${r.ia ? revInfos(r) : ""}
+    ${r.observations && r.observations.length ? `<div class="rt" style="margin-top:12px">Ce qui se voit sur les photos</div>${obsHTML(r.observations)}` : ""}${r.observationsRetirees ? `<p class="hint">${r.observationsRetirees > 1 ? `${r.observationsRetirees} remarques de l'IA ont été retirées` : "Une remarque de l'IA a été retirée"} : une photo ne permet pas de l'affirmer.</p>` : ""}
+    ${vides.length ? `<div class="rt" style="margin-top:12px">Pas dans l'annonce</div><p class="hint">Rien n'a été inventé. Remplis ce que tu sais, laisse vide le reste.</p><div class="rv ia">${vides.map(([k, lab, u]) => `<div class="rv-r"><label class="rv-nom" for="rm-${k}">${k === "loyer" ? "Loyer réel ou visé" : esc(lab)}${k === "tf" ? `<small>À demander au vendeur.</small>` : k === "loyer" ? `<small>Sinon, le simulateur te donne ensuite le loyer d'équilibre.</small>` : ""}</label><div class="rv-i"><input class="txt rv-v" id="rm-${k}" data-rm="${k}" inputmode="decimal"><span class="u">${esc(u)}</span></div><span class="rv-l s-vide">manquant</span></div>`).join("")}</div>` : manque.length ? `<p class="note" style="margin-top:12px"><b>Pas dans l'annonce :</b> ${esc(manque.join(", "))}. ${r.champs.loyer ? "" : "Pour le loyer, le simulateur te donne juste après le loyer d'équilibre et les annonces de location comparables."}</p>` : ""}
     ${vide ? "" : `<div class="rv-cible" role="radiogroup" aria-label="Où mettre ces chiffres"><label><input type="radio" name="rv-cible" value="nouvelle" checked> Nouvelle simulation</label><label><input type="radio" name="rv-cible" value="actuelle"> Mettre à jour « ${esc(S.name)} »</label></div>`}
     ${r.depart ? `<p class="hint">Une nouvelle simulation démarre en LMNP au réel, avec un crédit sur 25 ans et une gestion par toi-même. Tu peux tout changer ensuite.</p>` : ""}
     <div class="ctas"><button type="button" class="btn primary" data-rv-ok>Remplir le simulateur</button><button type="button" class="btn" data-rv-non>Annuler</button></div>`);
@@ -3579,6 +3615,8 @@ function appliquerRevue() {
     if (["typeBien", "dpe", "etat", "ville", "cp"].includes(k)) { const v = inp.value.trim(); if (v) c[k] = v; }
     else { const v = parseNum(inp.value); if (v !== null && v >= 0) c[k] = v; }
   });
+  $$("#dialog [data-rm]").forEach(i => { const v = parseNum(i.value); if (v !== null && v >= 0) c[i.dataset.rm] = v; });
+  if (r.ia) r.infos = lireInfosRevue(r);
   const cible = ($("#dialog input[name=rv-cible]:checked") || {}).value || "actuelle";
   closeModal();
   const vierge = S.prix == null && S.surface == null && !S.annonce;
@@ -3588,7 +3626,7 @@ function appliquerRevue() {
   S.name = nomAnnonce(r, c);
   const champs = {};
   for (const [k, sk] of [["prix", "prix"], ["agence", "agence"], ["surface", "surface"], ["copro", "copro.v"], ["tf", "tf.v"], ["loyer", "loyer"], ["travaux", "travaux"]]) if (k in c) champs[sk] = c[k];
-  S.annonce = annoncePropre({ url: r.url, site: r.site, titre: r.titre, desc: r.desc, photos: r.photos, publieLe: r.publieLe, modifieLe: r.modifieLe, le: new Date().toISOString(), infos: r.infos, champs, sources: r.ia ? Object.keys(c).map(k => ({ k, v: c[k], lu: r.champs[k].v, src: r.champs[k].src, statut: r.champs[k].statut, confiance: r.champs[k].confiance, citation: r.champs[k].citation })) : null });
+  S.annonce = annoncePropre({ url: r.url, site: r.site, titre: r.titre, desc: r.desc, photos: r.photos, publieLe: r.publieLe, modifieLe: r.modifieLe, le: new Date().toISOString(), infos: r.infos, champs, observations: r.observations, sources: r.ia ? Object.keys(c).map(k => !r.champs[k] ? { k, v: c[k], lu: c[k], src: "toi" } : ({ k, v: c[k], lu: r.champs[k].v, src: r.champs[k].src, statut: r.champs[k].statut, confiance: r.champs[k].confiance, citation: r.champs[k].citation })) : null });
   REV = null; ui.section = "bien";
   calc(); fullRender(); flush();
   $("#form").scrollTop = 0; window.scrollTo(0, 0);
@@ -3603,7 +3641,7 @@ function ouvrirDescription() {
 function ouvrirSources() {
   const A = S.annonce; if (!A || !A.sources) return;
   openModal(mHead("D'où viennent ces chiffres") + `<p class="hint" style="margin-top:0">Valeurs que tu as validées à l'import${A.le ? " du " + new Date(A.le).toLocaleDateString("fr-FR") : ""}. Une valeur changée ensuite dans le simulateur n'est pas reprise ici.</p>
-    <div class="list">${A.sources.filter(x => REV_CH.some(([k]) => k === x.k)).map(x => { const [, lab, u] = REV_CH.find(([k]) => k === x.k), t = v => typeof v === "number" ? fmtIn(v, 2) + (u ? " " + u : "") : v; return `<div class="r"><span><b>${esc(lab)}</b><br>${esc(x.v !== x.lu ? `Corrigé par toi (lu : ${t(x.lu)}).` : x.statut === "estime" ? "Estimé par l'IA, validé par toi." : x.src === "ia" ? "Extrait par l'IA, vérifié par toi." : "Lu dans l'annonce, vérifié par toi.")}${x.citation ? ` « ${esc(x.citation)} »` : ""}</span><b>${esc(t(x.v))}</b></div>`; }).join("")}</div>`);
+    <div class="list">${A.sources.filter(x => REV_CH.some(([k]) => k === x.k)).map(x => { const [, lab, u] = REV_CH.find(([k]) => k === x.k), t = v => typeof v === "number" ? fmtIn(v, 2) + (u ? " " + u : "") : v; return `<div class="r"><span><b>${esc(lab)}</b><br>${esc(x.src === "toi" ? "Absent de l'annonce, ajouté par toi." : x.v !== x.lu ? `Corrigé par toi (lu : ${t(x.lu)}).` : x.statut === "estime" ? "Estimé par l'IA, validé par toi." : x.src === "ia" ? "Extrait par l'IA, vérifié par toi." : "Lu dans l'annonce, vérifié par toi.")}${x.citation ? ` « ${esc(x.citation)} »` : ""}</span><b>${esc(t(x.v))}</b></div>`; }).join("")}</div>${A.observations ? `<div class="rt" style="margin-top:12px">Vu sur tes photos, à contrôler en visite</div>${obsHTML(A.observations)}` : ""}`);
 }
 function retirerAnnonce() { S.annonce = null; calc(); renderForm(); update(); toast("Annonce retirée : les chiffres saisis restent."); }
 function lireHash() {
@@ -3699,7 +3737,7 @@ function ouvrirComparer() {
 const b64url = buf => { let bin = ""; new Uint8Array(buf).forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 async function lienPartage() {
   const s = clone(S); delete s.profil;
-  if (s.annonce) { s.annonce.desc = String(s.annonce.desc || "").slice(0, 800); s.annonce.photos = (s.annonce.photos || []).slice(0, 6); }
+  if (s.annonce) { s.annonce.desc = String(s.annonce.desc || "").slice(0, 800); s.annonce.photos = (s.annonce.photos || []).slice(0, 6); delete s.annonce.observations; }
   const json = JSON.stringify({ app: "bilan-locatif", v: 1, s });
   try { if (window.CompressionStream) { const st = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw")); return SIM_URL + "#sim=z" + b64url(await new Response(st).arrayBuffer()); } } catch (e) {}
   return SIM_URL + "#sim=j" + encodeURIComponent(json);

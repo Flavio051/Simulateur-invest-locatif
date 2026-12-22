@@ -9,16 +9,20 @@ const PHOTOS_MAX = 6, PDF_MAX = 5e6;
 
 /* Réunit la lecture classique (r) et celle de l'IA (rep). Les données fournies par le site gagnent toujours ; un désaccord est signalé. */
 function fusionner(r, rep) {
-  const C = rep.champs || {}, champs = Object.assign({}, r.champs), infos = Object.assign({}, r.infos);
+  const C = rep.champs || {}, champs = Object.assign({}, r.champs), infos = Object.assign({}, r.infos), infosIA = {};
   for (const k of CHIFFRES.concat(CHOIX)) {
     const x = C[k]; if (!x || (champs[k] && champs[k].src === "site")) continue;
     const avant = champs[k], c = { v: x.valeur, src: "ia", statut: x.statut, confiance: x.confiance, origine: x.origine, citation: x.citation || "", note: x.note || "" };
     if (avant && CHIFFRES.includes(k) && Math.abs(avant.v - x.valeur) > Math.max(1, Math.abs(x.valeur) * 0.005)) c.autre = avant.v;
     champs[k] = c;
   }
-  for (const k of INFOS) if (C[k] && infos[k] == null) infos[k] = C[k].valeur;
+  for (const k of INFOS) if (C[k]) {
+    const x = C[k], avant = infos[k], differe = avant != null && String(avant).toLowerCase() !== String(x.valeur).toLowerCase();
+    if (avant == null || !differe) { infos[k] = x.valeur; infosIA[k] = { v: x.valeur, src: "ia", statut: x.statut, confiance: x.confiance, origine: x.origine, citation: x.citation || "", note: x.note || "" }; }
+    else infosIA[k] = { v: avant, src: "texte", autre: x.valeur };
+  }
   if (C.prixAffiche && C.agence && +C.agence.valeur > 0 && !infos.prixAffiche) infos.prixAffiche = C.prixAffiche.valeur;
-  return Object.assign({}, r, { champs, infos, observations: rep.observations || [], ia: true });
+  return Object.assign({}, r, { champs, infos, infosIA, observations: rep.observations || [], observationsRetirees: rep.observationsRetirees || 0, ia: true });
 }
 /* Réglages de départ d'une nouvelle simulation issue de la recherche, choisis par Flavio ; tout reste modifiable ensuite. */
 const DEPART = { regime: "lmnpReel", duree: 25, gerance: { mode: "pct", v: 0 } };
@@ -89,12 +93,12 @@ function formulaire(s) {
   B.openModal(B.mHead("Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Colle ${conf.lienActif ? "le lien ou le texte" : "le texte"} de l'annonce. Tu vérifies chaque chiffre avant de remplir le simulateur.</p>
     <textarea class="txt" id="ia-texte" rows="6" placeholder="${conf.lienActif ? "Lien de l'annonce, ou texte copié depuis sa page" : "Sur l'annonce : tout sélectionner, copier, puis coller ici"}" aria-label="${conf.lienActif ? "Lien ou texte" : "Texte"} de l'annonce">${esc(lire())}</textarea>
     <label class="rt" for="ia-fich" style="display:block;margin-top:12px">Photos ou PDF (facultatif)</label>
-    <input type="file" id="ia-fich" multiple accept="image/jpeg,image/png,image/webp,application/pdf"><p class="hint">Jusqu'à ${PHOTOS_MAX} photos et un PDF. L'IA décrit ce qui se voit, pas les défauts cachés.</p><ul class="ia-l" id="ia-liste"></ul>
+    <input type="file" id="ia-fich" multiple accept="image/jpeg,image/png,image/webp,application/pdf"><p class="hint">Jusqu'à ${PHOTOS_MAX} photos et un PDF. L'IA décrit ce qui se voit, pas les défauts cachés. Un PDF peut être l'annonce, un diagnostic ou un devis. Tes fichiers ne sont pas gardés après l'analyse.</p><ul class="ia-l" id="ia-liste"></ul>
     <p class="msg ia-msg" aria-live="polite"></p>
     <div class="ctas"><button type="button" class="btn primary" data-ia-go>Analyser avec l'IA</button></div>
     <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA${conf.fournisseurIA ? ` : ${esc(conf.fournisseurIA)}` : ""}. Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
 }
-function listeFichiers() { $("#ia-liste").innerHTML = fichiers.map((f, i) => `<li>${esc(f.nom)} <button type="button" class="lnk" data-ia-oter="${i}">Retirer</button></li>`).join(""); }
+function listeFichiers() { let n = 0; $("#ia-liste").innerHTML = fichiers.map((f, i) => `<li>${f.pdf ? `<span class="ia-pdf" aria-hidden="true">PDF</span>` : `<img src="data:image/jpeg;base64,${f.data}" alt="Photo ${++n}">`}<span>${esc(f.nom)}</span><button type="button" class="lnk" data-ia-oter="${i}" aria-label="Retirer ${esc(f.nom)}">Retirer</button></li>`).join(""); }
 const base64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(b); });
 // Photo réduite avant l'envoi ; le passage par le canvas retire aussi la position GPS et les autres métadonnées
 async function reduire(f) {
@@ -131,6 +135,7 @@ async function analyser() {
     if (A) { r.photos = A.photos || []; r.publieLe = r.publieLe || A.publieLe; }
     const f = fusionner(r, rep);
     if (!Object.keys(f.champs).length) return dire("Aucune donnée d'annonce trouvée dans ce contenu.", true);
+    f.apercus = fichiers.filter(x => !x.pdf).map(x => "data:image/jpeg;base64," + x.data); // montrées pendant la vérification, jamais enregistrées
     garder(""); fichiers = [];
     B.ouvrirRevue(f);
   } catch (e) { dire("Le service ne répond pas. Vérifie ton réseau et réessaie.", true); }

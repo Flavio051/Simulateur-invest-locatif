@@ -12,7 +12,7 @@ import { type Services, traiter } from "./traiter.ts";
 
 const T = "Appartement 3 pièces 62 m² - Nantes (44000)\n215 000 €\nHonoraires : 7,5 % TTC à la charge de l'acquéreur.\nCharges : 110 € par mois. Taxe foncière : 980 € par an. DPE E.";
 const c = (cle: string, valeur: string, citation: string, x = {}) => ({ cle, valeur, citation, statut: "extrait", confiance: "haute", origine: "texte", ...x });
-const v = (champs: unknown[], avec = { photos: false, pdf: false }, texte = T) => verifier({ champs, observations: [] }, texte, avec);
+const v = (champs: unknown[], avec = { photos: 0, pdf: false }, texte = T) => verifier({ champs, observations: [] }, texte, avec);
 
 Deno.test("nombres à la française", () => {
   assert.deepEqual(nombresDans("215 000 € et 7,5 %"), [215000, 7.5]);
@@ -63,17 +63,32 @@ Deno.test("prix hors honoraires calculé : estimé, jamais « extrait »", () =>
 });
 Deno.test("photo : seulement l'état apparent, toujours estimé", () => {
   const p = { origine: "photo" }, l = [c("etat", "renover", "cuisine ancienne", p), c("surface", "62", "grand salon", p)];
-  const r = v(l, { photos: true, pdf: false });
+  const r = v(l, { photos: 2, pdf: false });
   assert.equal(r.champs.etat.statut, "estime"); assert.equal(r.champs.etat.confiance, "moyenne"); assert.equal(r.champs.surface, undefined);
   assert.deepEqual(v(l).champs, {}, "aucune photo envoyée");
 });
+Deno.test("photos : remarques prudentes, défaut invisible jamais affirmé", () => {
+  const o = (element: string, constat: string, x = {}) => ({ element, constat, travaux: "probable", photo: 1, ...x });
+  const lire = (l: unknown[], photos = 2) => verifier({ champs: [], observations: l }, T, { photos, pdf: false });
+  const r = lire([o("Cuisine", "Meubles anciens, plan de travail usé"), o("Plafond", "Trace sombre, signe d'infiltration"), o("Murs", "Peinture au plomb probable"), o("Électricité", "Installation aux normes"), o("Toiture", "La toiture est saine"),
+    o("Façade", "Fissure visible au-dessus de la fenêtre", { photo: 2 }), o("Tableau électrique", "Modèle ancien visible", { photo: 9 }), o("Sol", "Parquet rayé", { travaux: "certain", photo: "1" }), o("Vide", " "), null]);
+  assert.equal(r.observationsRetirees, 4);
+  assert.deepEqual(r.observations.map((x) => [x.element, x.travaux, x.photo, x.prudence]), [["Cuisine", "probable", 1, false], ["Façade", "possible", 2, true], ["Tableau électrique", "possible", null, true], ["Sol", "possible", null, false]]);
+  assert.deepEqual(lire([o("Cuisine", "Usée")], 0).observations, [], "aucune remarque sans photo");
+  assert.equal(lire(Array(20).fill(o("Sol", "Usé"))).observations.length, 12);
+});
+Deno.test("fichier refusé par l'IA : dit clairement, analyse rendue", async () => {
+  const b = banc({ extraire: () => Promise.reject(new Error("gemini 400 INVALID_ARGUMENT")) }), r = await b.go({ pdf: "JVBERi0=" });
+  assert.equal(r.status, 422); assert.match((await r.json()).erreur.message, /mot de passe.*Retire-le.*pas décomptée/); assert.deepEqual(b.j, ["reserver", "echec"]);
+  assert.equal((await banc({ extraire: () => Promise.reject(new Error("gemini 400 INVALID_ARGUMENT")) }).go({ texte: T })).status, 502, "sans fichier, la cause est ailleurs");
+});
 Deno.test("PDF : pas de confiance haute, et rien sans PDF", () => {
   const l = [c("tf", "980", "Taxe foncière 980 €", { origine: "pdf" })];
-  assert.equal(v(l, { photos: false, pdf: true }).champs.tf.confiance, "moyenne"); assert.deepEqual(v(l).champs, {});
+  assert.equal(v(l, { photos: 0, pdf: true }).champs.tf.confiance, "moyenne"); assert.deepEqual(v(l).champs, {});
 });
 Deno.test("valeurs hors bornes et réponses abîmées", () => {
   assert.deepEqual(v([c("dpe", "H", "DPE E"), c("prix", "-5", "215 000 €"), c("cp", "440", "44000"), null, { cle: "x" }]).champs, {});
-  assert.deepEqual(verifier(null, T, { photos: false, pdf: false }).champs, {});
+  assert.deepEqual(verifier(null, T, { photos: 0, pdf: false }).champs, {});
 });
 Deno.test("coordonnées du vendeur retirées, prix intacts", () => {
   const t = sansCoordonnees("Appelez le 06 12 34 56 78 ou +33 6 12 34 56 78, a.b@agence.fr. Prix 215 000 €, réf 3302402853");
