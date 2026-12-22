@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#16273a">
+<title>Agence IA · tableau de bord</title>
+<meta name="description" content="Pilotage de l'agence d'automatisation commerciale IA : simulateur de revenu récurrent, objectifs à 30 jours, offre, formation, décisions et journal.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2316273a%22%2F%3E%3Cpath%20d%3D%22M8%2023v-5M16%2023V13M24%2023V8%22%20stroke%3D%22%23e5b65f%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Mêmes couleurs et polices que le simulateur locatif (../index.html). */
+:root{
+  color-scheme:light;
+  --bg:#eef1f4; --surface:#fff; --surface-2:#f5f7f9; --surface-3:#e8edf2; --line:#dbe1e8; --line-strong:#c2cbd6;
+  --ink:#142030; --muted:#4f5d71; --band:#16273a; --band-ink:#f2f5f9; --band-muted:#a8b7cb; --band-line:rgba(255,255,255,.14);
+  --accent:#245d8c; --accent-soft:#e2edf6; --accent-ink:#1b4b72; --on-accent:#fff; --pos:#1d8653; --neg:#c23f39;
+  --s1:#2a78d6; --s2:#eb6834; --focus:#2a78d6;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --f-body:"Figtree","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#0c1219; --surface:#141c26; --surface-2:#19232f; --surface-3:#222e3c; --line:#26323f; --line-strong:#4a5b6e;
+  --ink:#e7ecf2; --muted:#a6b2c1; --band:#13243a; --band-muted:#b2c1d5;
+  --accent:#6ea6dc; --accent-soft:#182a3d; --accent-ink:#a8ccf0; --on-accent:#0c1219; --pos:#43c286; --neg:#ef7068;
+  --s1:#3987e5; --s2:#d95926; --focus:#7fb0e6;
+}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent-ink)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.app{max-width:1240px;margin:0 auto;padding:max(14px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 64px max(16px,env(safe-area-inset-left,0px))}
+h1,h2{font-family:var(--f-display);letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3.4vw,34px);line-height:1.1;font-weight:800}
+h2{font-size:23px;line-height:1.2}
+h3{font-size:16px;margin:0 0 6px}
+p{margin:0}
+.muted{color:var(--muted)}
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;padding-block:6px 16px}
+.top p{color:var(--muted);margin-top:6px;max-width:62ch}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line-strong);background:var(--surface);border-radius:9px;padding:7px 14px;font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.liens{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;background:var(--bg);padding-block:6px;margin-bottom:10px}
+.liens a{flex:none;display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:9px;font-weight:600;text-decoration:none;color:var(--muted)}
+.liens a:hover{background:var(--surface-3);color:var(--ink)}
+.band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--band);color:var(--band-ink);border-radius:14px;overflow:hidden}
+.band div{padding:16px 18px;box-shadow:-1px -1px 0 var(--band-line)}
+.band dt,.band .s{font-size:13.5px;color:var(--band-muted)}
+.band dl,.band dd{margin:0}
+.band .v{font-size:clamp(24px,2.6vw,31px);font-weight:700;line-height:1.2;margin-block:2px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2.4vw,26px);margin-top:16px}
+section>.lead{color:var(--muted);margin:4px 0 18px;max-width:72ch}
+.duo{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px}
+.egal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px}
+.fld{margin-bottom:16px}
+.fld .h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.fld output{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cursor:pointer}
+input:not([type=range],[type=checkbox],[type=file]),select,textarea{width:100%;min-height:44px;border:1px solid var(--line-strong);background:var(--surface);border-radius:9px;padding:8px 11px;font-size:16px}
+textarea{min-height:88px;resize:vertical}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex:none;margin:0}
+.legende{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.legende i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+.graph{position:relative}
+.graph svg{display:block;width:100%;height:290px;overflow:visible}
+.graph text{font:13px var(--f-body);fill:var(--muted)}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:8px;padding:8px 11px;font-size:13.5px;line-height:1.45;white-space:nowrap;z-index:2}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:13.5px;color:var(--muted);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+summary{cursor:pointer;font-weight:600;padding-block:10px;color:var(--accent-ink)}
+.barre{height:8px;border-radius:4px;background:var(--surface-3);overflow:hidden;margin-top:8px}
+.barre i{display:block;height:100%;border-radius:4px;background:var(--s1)}
+.buts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 28px}
+.compte{display:flex;gap:8px;align-items:center;margin-top:6px}
+.compte input{text-align:center;font-weight:700}
+.compte button{flex:none;width:44px;height:44px;padding:0;font-size:20px}
+.prix{display:flex;flex-wrap:wrap;gap:10px 36px;margin-bottom:20px}
+.prix b{display:block;font-size:24px;line-height:1.25}
+ul,ol{margin:0;padding-left:20px}
+li+li{margin-top:4px}
+.lignes{list-style:none;padding:0}
+.lignes li{display:flex;align-items:center;gap:12px;padding-block:9px;border-top:1px solid var(--line);margin:0}
+.lignes li:first-child{border-top:0}
+.lignes .c{flex:1}
+.lignes label.c{cursor:pointer}
+.lignes small{display:block;font-size:14px;color:var(--muted)}
+.lignes select{width:auto;flex:none}
+.fait{color:var(--muted);text-decoration:line-through}
+.dec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px}
+.dec label{font-weight:600;display:block;margin-bottom:5px}
+.saisie{display:grid;grid-template-columns:170px 220px;gap:12px;margin-bottom:12px}
+.saisie label,.txt{font-weight:600;font-size:14.5px}
+.journal{list-style:none;padding:0;margin-top:22px}
+.journal li{border-top:1px solid var(--line);padding-block:14px;display:flex;gap:16px;align-items:start;margin:0}
+.journal .c{flex:1;white-space:pre-line;overflow-wrap:anywhere}
+.journal b{display:block}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+#msg{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:9px;font-weight:600;z-index:9;max-width:calc(100vw - 32px)}
+@media(max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.buts{grid-template-columns:repeat(2,minmax(0,1fr))}.band{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.egal,.buts,.dec{grid-template-columns:minmax(0,1fr)}.saisie{grid-template-columns:minmax(0,1fr)}.band div{padding:13px 14px}.lignes li.col{flex-wrap:wrap}.lignes li.col .c{flex-basis:100%}th,td{padding-inline:6px;font-size:14px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Agence d'automatisation commerciale IA</h1>
+      <p>Aider les PME à convertir davantage de prospects et à perdre moins d'opportunités commerciales.</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="exporter">Sauvegarder dans un fichier</button>
+      <button type="button" class="btn" id="importer">Restaurer</button>
+      <input type="file" id="fichier" accept="application/json,.json" hidden aria-label="Fichier de sauvegarde">
+    </div>
+  </header>
+
+  <nav class="liens" aria-label="Sections">
+    <a href="#revenus">Revenus</a><a href="#objectifs">30 jours</a><a href="#offre">Offre et cible</a><a href="#semaine">Semaine</a><a href="#formation">Formation</a><a href="#decisions">Décisions</a><a href="#journal">Journal</a>
+  </nav>
+
+  <dl class="band" id="band" aria-label="Chiffres clés de la simulation"></dl>
+
+  <section id="revenus">
+    <h2 id="titre-rev"></h2>
+    <p class="lead" id="lead-rev"></p>
+    <div class="duo">
+      <div id="reglages"></div>
+      <div>
+        <h3>Chiffre d'affaires mensuel HT sur 12 mois</h3>
+        <div class="legende"><span><i style="background:var(--s1)"></i>Abonnements (MRR)</span><span><i style="background:var(--s2)"></i>Installations</span></div>
+        <div class="graph" id="graph"><svg id="svg" role="img" tabindex="0"></svg><div class="tip" id="tip" hidden></div></div>
+      </div>
+    </div>
+    <details><summary>Voir le détail mois par mois</summary><div class="scroll"><table><thead><tr><th>Mois</th><th>Clients</th><th>MRR</th><th>Installations</th><th>CA</th></tr></thead><tbody id="t-mois"></tbody></table></div></details>
+    <details><summary>MRR selon le nombre de clients</summary><div class="scroll"><table><thead><tr><th>Clients</th><th id="th-prix"></th></tr></thead><tbody id="t-clients"></tbody></table></div></details>
+    <p class="note">Le rythme de signature et les départs de clients sont des hypothèses à régler : le document de cadrage ne les fixe pas sur 12 mois. Montants hors taxes, avant charges, outils et impôts.</p>
+  </section>
+
+  <section id="objectifs">
+    <h2>Objectifs des 30 premiers jours</h2>
+    <p class="lead" id="lead-obj"></p>
+    <div class="buts" id="buts"></div>
+    <p class="note">Ces chiffres sont des objectifs de travail, non des résultats garantis.</p>
+  </section>
+
+  <section id="offre">
+    <h2>Offre : Assistant Commercial IA</h2>
+    <p class="lead">Tarification à valider auprès des premiers prospects.</p>
+    <div class="prix"><p>Installation<b>1 500 à 2 500 € HT</b></p><p>Abonnement<b>790 à 990 € HT/mois</b></p></div>
+    <div class="egal">
+      <div><h3>Ce que le client achète</h3><ul><li>Automatisation des demandes entrantes</li><li>Qualification commerciale</li><li>Relances de devis</li><li>Intégration et mise à jour du CRM</li><li>Réactivation des prospects et anciens clients</li><li>Organisation des rendez-vous</li><li>Préparation des commerciaux</li><li>Reporting et optimisation</li></ul></div>
+      <div><h3>Cible prioritaire provisoire</h3><p>PME de maintenance technique et CVC de 5 à 50 salariés.</p>
+        <h3 style="margin-top:16px">Secteurs retenus</h3><ol><li>Maintenance technique et CVC</li><li>Dératisation et désinsectisation</li><li>Nettoyage professionnel</li><li>Gestion des déchets et propreté</li><li>Plomberie et dépannage</li><li>Sécurité privée</li></ol></div>
+      <div><h3>Critères de sélection d'un secteur</h3><ul><li>Résistance aux crises économiques</li><li>Besoin commercial récurrent</li><li>Capacité financière</li><li>Simplicité d'accès au décideur</li><li>Cycle de vente court</li><li>Retour sur investissement mesurable</li></ul></div>
+      <div><h3>Modèle</h3><p>Prestations d'installation et abonnements récurrents. La priorité est de générer du CA rapidement, sans développer un SaaS complexe.</p></div>
+    </div>
+  </section>
+
+  <section id="semaine">
+    <h2>Semaine de lancement</h2>
+    <p class="lead" id="lead-sem"></p>
+    <ul class="lignes" id="jours"></ul>
+  </section>
+
+  <section id="formation">
+    <h2>Formation technique</h2>
+    <p class="lead">Par ordre de priorité, avec 30 % de théorie et 70 % de pratique.</p>
+    <ul class="lignes" id="competences"></ul>
+  </section>
+
+  <section id="decisions">
+    <h2>Décisions à prendre</h2>
+    <p class="lead" id="lead-dec"></p>
+    <div class="dec" id="dec"></div>
+  </section>
+
+  <section id="journal">
+    <h2>Journal de bord</h2>
+    <p class="lead">À compléter à chaque avancée importante.</p>
+    <div class="fld"><label class="txt" for="statut">Statut actuel</label><input id="statut" maxlength="200"></div>
+    <form id="ajout">
+      <div class="saisie"><label>Date<input type="date" id="j-date" required></label><label>Sujet<select id="j-type"></select></label></div>
+      <label class="txt" for="j-texte">Ce qui a avancé</label><textarea id="j-texte" required maxlength="4000"></textarea>
+      <button class="btn primary" style="margin-top:10px">Ajouter au journal</button>
+    </form>
+    <ul class="journal" id="entrees"></ul>
+  </section>
+
+  <p class="note">Tes saisies restent dans ce navigateur : elles ne sont ni envoyées, ni visibles par d'autres. Utilise « Sauvegarder dans un fichier » pour les garder ou changer d'appareil. <a href="../">Ouvrir le simulateur locatif</a></p>
+</div>
+<div id="msg" role="status" hidden></div>
+
+<script>
+/* CALCUL:DEBUT */
+// Trajectoire de revenu : les départs s'appliquent aux clients présents en début de mois, puis les signatures s'ajoutent.
+function projeter({ prix, install, nouveaux, perte, depart }, mois) {
+  const lignes = [];
+  let clients = depart;
+  for (let m = 1; m <= mois; m++) {
+    clients = clients * (1 - perte / 100) + nouveaux;
+    const mrr = clients * prix, inst = nouveaux * install;
+    lignes.push({ m, clients, mrr, inst, ca: mrr + inst });
+  }
+  return lignes;
+}
+const clientsPour = (objectif, prix) => Math.ceil(objectif / prix);
+// Premier mois où les abonnements seuls atteignent l'objectif (null au-delà de 5 ans).
+function moisPour(objectif, reglages) {
+  const l = projeter(reglages, 60).find(x => x.mrr >= objectif - 1e-6);
+  return l ? l.m : null;
+}
+/* CALCUL:FIN */
+
+{
+const CLE = "agence-ia-v1", OBJ = [5000, 10000];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const nf = (n, d = 0) => n.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const eur = n => nf(Math.round(n)) + " €";
+const borne = (n, a, b) => Math.min(b, Math.max(a, n));
+const pl = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+const jourLocal = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const estDate = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + "T00:00"));
+
+const REGLAGES = [
+  { k: "prix", l: "Abonnement par client", min: 500, max: 1500, pas: 10, def: 900, f: v => eur(v) + "/mois" },
+  { k: "install", l: "Installation par client", min: 0, max: 4000, pas: 100, def: 2000, f: eur },
+  { k: "nouveaux", l: "Clients signés par mois", min: 0, max: 6, pas: 0.5, def: 2, f: v => nf(v, 1) },
+  { k: "perte", l: "Clients perdus par mois", min: 0, max: 15, pas: 1, def: 0, f: v => v + " %" },
+  { k: "depart", l: "Clients déjà en portefeuille", min: 0, max: 20, pas: 1, def: 0, f: v => nf(v) },
+];
+const BUTS = [
+  { k: "identifiees", l: "Entreprises identifiées", but: 300, pas: 10 },
+  { k: "contactees", l: "Entreprises contactées", but: 150, pas: 5 },
+  { k: "rdv", l: "Rendez-vous", but: 15, pas: 1 },
+  { k: "demos", l: "Démonstrations", but: 10, pas: 1 },
+  { k: "signes", l: "Clients signés", but: 2, haut: 3, pas: 1 },
+  { k: "mrr", l: "MRR signé", but: 1800, haut: 2700, pas: 100, u: " €" },
+];
+const JOURS = [
+  ["Lundi", "Sélection de la niche", "Cible définie"], ["Mardi", "Formation automatisation", "Premier workflow"],
+  ["Mercredi", "Construction de la démo", "Agent fonctionnel"], ["Jeudi", "Offre commerciale", "Présentation et ROI"],
+  ["Vendredi", "Recherche de prospects", "Base de 100 entreprises"], ["Samedi", "Prospection", "Premiers rendez-vous"],
+  ["Dimanche", "Analyse et optimisation", "Plan de vente"]];
+const COMP = [
+  ["Make et n8n", [["Make Academy", "https://academy.make.com/"], ["Documentation n8n", "https://docs.n8n.io/"]]],
+  ["API et Webhooks", []], ["Prompt engineering", []],
+  ["HubSpot et CRM", [["HubSpot Academy", "https://academy.hubspot.com/"]]],
+  ["API OpenAI et Claude", [["OpenAI", "https://platform.openai.com/docs"], ["Anthropic", "https://docs.anthropic.com/"]]],
+  ["WhatsApp Business", []], ["Supabase et bases de données", []], ["Python : notions fondamentales", []]];
+const ETATS = ["À faire", "En cours", "Terminée"];
+const DECISIONS = ["Budget de lancement et de formation", "Temps disponible chaque semaine", "Agence spécialisée ou généraliste", "Objectif temporel précis", "Niche définitive", "Stack technique définitive", "Offre et tarification définitives", "Nom commercial et identité de marque"];
+const TYPES = ["Décision", "Hypothèse", "Offre et prix", "Formation", "Prospects et clients", "Résultat commercial", "Prochaine action", "Difficulté et solution"];
+
+const depart = () => ({
+  sim: Object.fromEntries(REGLAGES.map(r => [r.k, r.def])), debut: "",
+  suivi: Object.fromEntries(BUTS.map(b => [b.k, 0])),
+  jours: JOURS.map(() => false), formation: COMP.map(() => 0), decisions: DECISIONS.map(() => ""),
+  statut: "Phase de cadrage et de préparation",
+  journal: [{ d: "2026-12-15", type: "Création du projet", t: "Sélection initiale : agence d'automatisation commerciale IA.\nPositionnement : assistant commercial IA pour PME.\nSecteurs prioritaires identifiés.\nPremière structure tarifaire définie.\nPlanning de lancement sur 7 jours établi.\nFormation technique à organiser." }],
+});
+// Ne garde d'une sauvegarde que ce qui a la bonne forme ; le reste prend la valeur de départ.
+function nettoyer(x) {
+  const s = depart();
+  if (!x || typeof x !== "object") return s;
+  const nb = (v, a, b, d) => typeof v === "number" && isFinite(v) ? borne(v, a, b) : d;
+  for (const r of REGLAGES) s.sim[r.k] = nb(x.sim?.[r.k], r.min, r.max, r.def);
+  for (const b of BUTS) s.suivi[b.k] = Math.round(nb(x.suivi?.[b.k], 0, 1e6, 0));
+  if (estDate(x.debut)) s.debut = x.debut;
+  s.jours = s.jours.map((_, i) => x.jours?.[i] === true);
+  s.formation = s.formation.map((_, i) => [0, 1, 2].includes(x.formation?.[i]) ? x.formation[i] : 0);
+  s.decisions = s.decisions.map((_, i) => typeof x.decisions?.[i] === "string" ? x.decisions[i].slice(0, 300) : "");
+  if (typeof x.statut === "string") s.statut = x.statut.slice(0, 200);
+  if (Array.isArray(x.journal)) s.journal = x.journal.filter(e => e && estDate(e.d) && typeof e.t === "string").map(e => ({ d: e.d, type: String(e.type || "").slice(0, 60), t: e.t.slice(0, 4000) }));
+  return s;
+}
+let S, minuterie;
+try { S = nettoyer(JSON.parse(localStorage.getItem(CLE))); } catch { S = depart(); }
+function dire(t) { $("msg").textContent = t; $("msg").hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => $("msg").hidden = true, 4000); }
+function garder() { try { localStorage.setItem(CLE, JSON.stringify(S)); } catch { dire("Ce navigateur bloque l'enregistrement : sauvegarde dans un fichier avant de fermer."); } }
+
+/* Revenus */
+let L = [];
+function revenus() {
+  const p = S.sim, [m5, m10] = OBJ.map(o => moisPour(o, p)), [c5, c10] = OBJ.map(o => clientsPour(o, p.prix));
+  L = projeter(p, 12);
+  const quand = m => m ? "au mois " + m : "pas en 5 ans", fin = L[11];
+  $("band").innerHTML = [
+    ["Pour 5 000 € de MRR", pl(c5, "client"), quand(m5)], ["Pour 10 000 € de MRR", pl(c10, "client"), quand(m10)],
+    ["MRR au mois 12", eur(fin.mrr), pl(Math.floor(fin.clients + 1e-6), "client") + " en portefeuille"],
+    ["CA cumulé sur 12 mois", eur(L.reduce((a, x) => a + x.ca, 0)), "dont " + eur(L.reduce((a, x) => a + x.inst, 0)) + " d'installations"],
+  ].map(([l, v, s]) => `<div><dt>${l}</dt><dd class="v">${v}</dd><dd class="s">${s}</dd></div>`).join("");
+  $("titre-rev").textContent = m10 ? `À ce rythme, les abonnements atteignent 10 000 € au mois ${m10}` : m5 ? `À ce rythme, les abonnements passent 5 000 € au mois ${m5}, sans atteindre 10 000 €` : "À ce rythme, les abonnements n'atteignent pas 5 000 €";
+  const ca5 = L.find(x => x.ca >= OBJ[0]);
+  $("lead-rev").textContent = `Avec ${nf(p.nouveaux, 1)} client${p.nouveaux >= 2 ? "s" : ""} signé${p.nouveaux >= 2 ? "s" : ""} par mois à ${eur(p.prix)}.` + (ca5 && ca5.m !== m5 ? ` Installations comprises, le premier objectif de 5 000 € de CA est touché dès le mois ${ca5.m}.` : "");
+  for (const r of REGLAGES) { $("o-" + r.k).textContent = r.f(p[r.k]); $("r-" + r.k).setAttribute("aria-valuetext", r.f(p[r.k])); }
+  $("t-mois").innerHTML = L.map(x => `<tr><td>${x.m}</td><td>${nf(x.clients, 1)}</td><td>${eur(x.mrr)}</td><td>${eur(x.inst)}</td><td>${eur(x.ca)}</td></tr>`).join("");
+  $("th-prix").textContent = `MRR à ${eur(p.prix)}/client`;
+  $("t-clients").innerHTML = [3, 5, 6, 8, 10, 12].map(n => `<tr><td>${n}</td><td>${eur(n * p.prix)}</td></tr>`).join("");
+  dessiner();
+}
+let geo = null, actif = -1;
+function dessiner() {
+  const svg = $("svg"), W = svg.clientWidth, H = 290, g = 58, bas = H - 26, haut = 14;
+  if (!W) return;
+  const max = Math.max(11000, ...L.map(x => x.ca)), pas = [2500, 5000, 10000, 20000, 50000].find(p => max / p <= 5) || 50000, sommet = Math.ceil(max / pas) * pas;
+  const y = v => bas - v / sommet * (bas - haut), D = W - 68, cran = (D - g) / 12, lb = Math.min(24, cran * .62);
+  geo = { g, cran, W };
+  // Colonne à sommet arrondi, base droite
+  const col = (x, y0, y1, c, rond) => { const h = y0 - y1; if (h < .5) return ""; const r = rond ? Math.min(4, h) : 0; return `<path fill="${c}" d="M${x} ${y0}V${y1 + r}q0 ${-r} ${r} ${-r}H${x + lb - r}q${r} 0 ${r} ${r}V${y0}z"/>`; };
+  let s = "";
+  for (let v = 0; v <= sommet; v += pas) s += `<line x1="${g}" x2="${D}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end">${nf(v)}</text>`;
+  L.forEach((x, i) => {
+    const X = g + cran * i + (cran - lb) / 2, h = y(x.mrr), creux = x.inst > 0 && x.mrr > 0 ? 2 : 0;
+    if (i === actif) s += `<rect x="${g + cran * i}" y="${haut}" width="${cran}" height="${bas - haut}" fill="var(--surface-3)"/>`;
+    s += col(X, bas, h, "var(--s1)", !x.inst) + col(X, h - creux, y(x.ca), "var(--s2)", true);
+    s += `<text x="${X + lb / 2}" y="${H - 7}" text-anchor="middle">${x.m}</text>`;
+  });
+  // Noms des objectifs dans la marge droite, abrégés quand l'échelle les rapproche
+  const ecart = y(OBJ[0]) - y(OBJ[1]);
+  OBJ.forEach((o, i) => {
+    const Y = y(o), mot = (dy, t) => `<text x="${D + 7}" y="${Y + dy}" style="fill:var(--ink);font-weight:600">${t}</text>`;
+    s += `<line x1="${g}" x2="${D}" y1="${Y}" y2="${Y}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    s += ecart >= 34 ? mot(-3, "Objectif " + (i + 1)) + mot(12, nf(o) + " €") : ecart >= 15 ? mot(4, nf(o) + " €") : i ? mot(4, "Objectifs") : "";
+  });
+  svg.setAttribute("aria-label", `Colonnes mensuelles du chiffre d'affaires : ${eur(L[0].ca)} au mois 1, ${eur(L[11].ca)} au mois 12, comparées aux objectifs de 5 000 et 10 000 €. Le détail est dans le tableau.`);
+  svg.innerHTML = s;
+}
+function viser(i) {
+  if (i === actif) return;
+  actif = i; dessiner();
+  const t = $("tip"); t.hidden = i < 0;
+  if (i < 0) return;
+  const x = L[i], o = OBJ.filter(v => x.ca >= v).pop();
+  t.innerHTML = `<b>Mois ${x.m} : ${eur(x.ca)}</b><br>Abonnements ${eur(x.mrr)}<br>Installations ${eur(x.inst)}<br>${nf(x.clients, 1)} client${x.clients >= 2 ? "s" : ""}<br>${o ? `Objectif de ${eur(o)} atteint` : "Sous l'objectif de 5 000 €"}`;
+  t.style.left = borne(geo.g + geo.cran * (i + .5) - t.offsetWidth / 2, 0, geo.W - t.offsetWidth) + "px";
+}
+$("reglages").innerHTML = REGLAGES.map(r => `<div class="fld"><div class="h"><label for="r-${r.k}">${r.l}</label><output id="o-${r.k}" for="r-${r.k}"></output></div><input type="range" id="r-${r.k}" data-k="${r.k}" min="${r.min}" max="${r.max}" step="${r.pas}"></div>`).join("") + `<button type="button" class="btn" id="defaut">Revenir aux valeurs de départ</button>`;
+const poserReglages = () => REGLAGES.forEach(r => $("r-" + r.k).value = S.sim[r.k]);
+$("reglages").addEventListener("input", e => { S.sim[e.target.dataset.k] = +e.target.value; revenus(); garder(); });
+$("defaut").onclick = () => { S.sim = depart().sim; poserReglages(); revenus(); garder(); };
+$("svg").addEventListener("pointermove", e => { const i = Math.floor((e.clientX - $("svg").getBoundingClientRect().left - geo.g) / geo.cran); viser(i >= 0 && i < 12 ? i : -1); });
+$("svg").addEventListener("pointerdown", e => { const i = Math.floor((e.clientX - $("svg").getBoundingClientRect().left - geo.g) / geo.cran); viser(i >= 0 && i < 12 ? i : -1); });
+$("svg").addEventListener("pointerleave", e => { if (e.pointerType === "mouse") viser(-1); });
+$("svg").addEventListener("blur", () => viser(-1));
+$("svg").addEventListener("keydown", e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); viser(borne(actif + d, 0, 11)); } });
+const ro = new ResizeObserver(() => dessiner()); ro.observe($("graph"));
+
+/* 30 jours */
+$("buts").innerHTML = BUTS.map(b => `<div><label for="b-${b.k}"><b>${b.l}</b></label><div class="compte"><button type="button" class="btn" data-b="${b.k}" data-d="-1" aria-label="Retirer ${b.pas} : ${b.l}">−</button><input type="number" inputmode="numeric" min="0" id="b-${b.k}" data-k="${b.k}"><button type="button" class="btn" data-b="${b.k}" data-d="1" aria-label="Ajouter ${b.pas} : ${b.l}">+</button></div><div class="barre"><i id="p-${b.k}"></i></div><p class="muted" id="s-${b.k}"></p></div>`).join("") +
+  `<div><label for="debut"><b>Premier jour</b></label><input type="date" id="debut" style="margin-top:6px"></div>`;
+function objectifs() {
+  for (const b of BUTS) {
+    const v = S.suivi[b.k], p = Math.min(100, v / b.but * 100), u = b.u || "";
+    $("p-" + b.k).style.width = p + "%"; $("p-" + b.k).style.background = p >= 100 ? "var(--pos)" : "";
+    $("s-" + b.k).textContent = `Objectif ${nf(b.but)}${b.haut ? " à " + nf(b.haut) : ""}${u} · ${p >= 100 ? "atteint" : Math.floor(p) + " %"}`;
+  }
+  let t = "Choisis ton premier jour pour suivre le compte à rebours, puis mets les chiffres à jour au fil de l'eau.";
+  if (S.debut) {
+    const n = Math.round((new Date(jourLocal() + "T00:00") - new Date(S.debut + "T00:00")) / 864e5) + 1;
+    t = n < 1 ? `Départ dans ${pl(1 - n, "jour")}.` : n > 30 ? "Les 30 jours sont écoulés : fais le bilan dans le journal." : `Jour ${n} sur 30. ${n === 30 ? "Dernier jour." : `Il reste ${pl(30 - n, "jour")}.`}`;
+  }
+  $("lead-obj").textContent = t;
+}
+const poserButs = () => { BUTS.forEach(b => $("b-" + b.k).value = S.suivi[b.k]); $("debut").value = S.debut; };
+$("buts").addEventListener("input", e => {
+  if (e.target.id === "debut") S.debut = estDate(e.target.value) ? e.target.value : "";
+  else S.suivi[e.target.dataset.k] = borne(Math.round(+e.target.value) || 0, 0, 1e6);
+  objectifs(); garder();
+});
+$("buts").addEventListener("change", poserButs);
+$("buts").addEventListener("click", e => {
+  const b = e.target.closest("[data-b]"); if (!b) return;
+  const d = BUTS.find(x => x.k === b.dataset.b);
+  S.suivi[d.k] = borne(S.suivi[d.k] + d.pas * b.dataset.d, 0, 1e6); poserButs(); objectifs(); garder();
+});
+
+/* Semaine, formation, décisions */
+function semaine() {
+  $("jours").innerHTML = JOURS.map(([j, t, l], i) => `<li><input type="checkbox" id="j-${i}" data-i="${i}"${S.jours[i] ? " checked" : ""}><label class="c" for="j-${i}"><span class="${S.jours[i] ? "fait" : ""}"><b>${j}</b> · ${t}</span><small>Livrable : ${l}</small></label></li>`).join("");
+  const n = S.jours.filter(Boolean).length;
+  $("lead-sem").textContent = n === 7 ? "Les 7 livrables sont prêts." : `Un livrable par jour. ${n} sur 7 pour l'instant.`;
+}
+$("jours").addEventListener("change", e => { const i = +e.target.dataset.i; S.jours[i] = e.target.checked; semaine(); $("j-" + i).focus(); garder(); });
+const formation = () => $("competences").innerHTML = COMP.map(([n, liens], i) => `<li class="col"><div class="c"><b>${i + 1}. ${n}</b>${liens.length ? `<small>${liens.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(" · ")}</small>` : ""}</div><select data-i="${i}" id="f-${i}" aria-label="Avancement : ${n}">${ETATS.map((e, k) => `<option value="${k}"${S.formation[i] === k ? " selected" : ""}>${e}</option>`).join("")}</select></li>`).join("");
+$("competences").addEventListener("change", e => { S.formation[+e.target.dataset.i] = +e.target.value; garder(); });
+$("dec").innerHTML = DECISIONS.map((d, i) => `<div><label for="d-${i}">${d}</label><input id="d-${i}" data-i="${i}" maxlength="300" placeholder="À décider"></div>`).join("");
+const compterDec = () => { const n = S.decisions.filter(d => d.trim()).length; $("lead-dec").textContent = n === DECISIONS.length ? "Toutes les décisions sont prises." : `Écris la décision dès qu'elle est prise. ${n} sur ${DECISIONS.length} pour l'instant.`; };
+const decisions = () => { DECISIONS.forEach((_, i) => $("d-" + i).value = S.decisions[i]); compterDec(); };
+$("dec").addEventListener("input", e => { S.decisions[+e.target.dataset.i] = e.target.value; compterDec(); garder(); });
+
+/* Journal */
+$("j-type").innerHTML = TYPES.map(t => `<option>${t}</option>`).join("");
+function journal() {
+  $("statut").value = S.statut;
+  $("entrees").innerHTML = S.journal.map((e, i) => ({ e, i })).sort((a, b) => b.e.d.localeCompare(a.e.d) || b.i - a.i)
+    .map(({ e, i }) => `<li><div class="c"><b>${new Date(e.d + "T00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} · ${esc(e.type)}</b>${esc(e.t)}</div><button type="button" class="btn" data-i="${i}">Supprimer</button></li>`).join("") || `<li class="muted">Aucune entrée pour l'instant.</li>`;
+}
+$("statut").addEventListener("input", e => { S.statut = e.target.value; garder(); });
+$("ajout").addEventListener("submit", e => {
+  e.preventDefault();
+  const t = $("j-texte").value.trim(); if (!t || !estDate($("j-date").value)) return;
+  S.journal.push({ d: $("j-date").value, type: $("j-type").value, t }); $("j-texte").value = ""; journal(); garder(); dire("Ajouté au journal.");
+});
+$("entrees").addEventListener("click", e => {
+  const b = e.target.closest("[data-i]"); if (!b) return;
+  if (b.dataset.sur) { S.journal.splice(+b.dataset.i, 1); journal(); garder(); dire("Entrée supprimée."); }
+  else { b.dataset.sur = 1; b.textContent = "Confirmer"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = "Supprimer"; } }, 4000); }
+});
+
+/* Sauvegarde */
+$("exporter").onclick = () => {
+  const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ outil: CLE, ...S }, null, 2)], { type: "application/json" }));
+  a.href = u; a.download = `agence-ia-${jourLocal()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+};
+$("importer").onclick = () => $("fichier").click();
+$("fichier").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  let x; try { x = JSON.parse(await f.text()); } catch { }
+  if (x?.outil !== CLE) return dire("Ce fichier n'est pas une sauvegarde de cette page. Rien n'a changé.");
+  const avant = S;
+  S = nettoyer(x); tout(); garder();
+  dire("Sauvegarde restaurée. ");
+  const b = document.createElement("button"); b.textContent = "Annuler"; b.style.cssText = "background:none;border:0;text-decoration:underline;cursor:pointer;min-height:32px";
+  b.onclick = () => { S = avant; tout(); garder(); dire("Restauration annulée."); }; $("msg").append(b);
+};
+function tout() { poserReglages(); revenus(); poserButs(); objectifs(); semaine(); formation(); decisions(); journal(); }
+$("j-date").value = jourLocal();
+tout();
+}
+</script>
+</body>
+</html>
