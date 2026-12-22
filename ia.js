@@ -63,8 +63,13 @@ const lire = () => { try { return localStorage.getItem(BROUILLON) || ""; } catch
 const garder = t => { try { t ? localStorage.setItem(BROUILLON, t.slice(0, 30000)) : localStorage.removeItem(BROUILLON); } catch (e) {} };
 const dire = (t, err) => { const m = $(".ia-msg"); if (m) { m.className = "msg ia-msg" + (err ? " err" : ""); m.textContent = t; } };
 
-async function ouvrir() { await avecCompte("Importer une annonce avec l'IA", formulaire); }
-async function avecCompte(titre, suite, alerte) {
+// Fenêtres qui demandent un compte. Le lien reçu par e-mail ramène à celle d'où il a été demandé.
+const ecrans = { import: { titre: "Importer une annonce avec l'IA", ouvrir: s => formulaire(s) }, recherche: { titre: "Trouver un investissement", ouvrir: () => ecranTrouver() } };
+const RETOUR = "bilan-locatif-retour";
+let demande = "";
+const ouvrir = () => avecCompte("import");
+async function avecCompte(nom, alerte) {
+  const { titre, ouvrir: suite } = ecrans[nom]; demande = nom;
   const n = ++ouverture;
   B.openModal(B.mHead(titre) + `<p class="hint">Chargement…</p>`);
   let s = null;
@@ -132,7 +137,7 @@ async function analyser() {
   finally { occupe = false; bouton.disabled = false; }
 }
 /* ---------- Trouver un investissement (phase de test, comptes autorisés côté serveur) ---------- */
-const TROUVER = "Trouver un investissement";
+const TROUVER = ecrans.recherche.titre;
 let rech = null, fiche = null;
 const erreurLieu = t => Object.assign(new Error(t), { dite: true });
 async function serveur(fonction, corps) {
@@ -209,7 +214,7 @@ if (conf.catalogueActif) for (const b of document.querySelectorAll("[data-tr-ouv
 document.addEventListener("click", async e => {
   const c = s => e.target.closest && e.target.closest(s);
   if (c("[data-ia-ouvrir]")) ouvrir();
-  else if (c("[data-tr-ouvrir]")) avecCompte(TROUVER, ecranTrouver);
+  else if (c("[data-tr-ouvrir]")) avecCompte("recherche");
   else if (c("[data-tr-suite]")) chercherBiens(true);
   else if (c("[data-tr-voir]")) voirBien(+c("[data-tr-voir]").dataset.trVoir);
   else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe, rech && rech.q.neuf));
@@ -225,6 +230,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault(); const b = e.target.querySelector("button"), email = $("#ia-mail").value.trim(); b.disabled = true;
   try {
     const { error } = await (await charger()).auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (!error) try { localStorage.setItem(RETOUR, demande); } catch (x) {}
     dire(error ? (error.status === 429 ? "Trop de demandes : réessaie dans quelques minutes." : "Le lien n'a pas pu être envoyé. Vérifie l'adresse.") : "Lien envoyé. Ouvre-le sur cet appareil : tu reviendras ici connecté.", !!error);
   } catch (x) { dire("Connexion impossible. Vérifie ton réseau.", true); }
   b.disabled = false;
@@ -235,7 +241,9 @@ if (/[#&](access_token|error_description)=/.test(location.hash)) {
   charger().then(c => c.auth.getSession()).then(() => {
     history.replaceState(null, "", location.pathname + location.search);
     const alerte = echec ? "Ce lien a déjà servi ou a expiré. Demande un nouvel e-mail, et n'ouvre que le dernier reçu." : "";
-    if (conf.importActif === false && conf.catalogueActif) avecCompte(TROUVER, ecranTrouver, alerte); else avecCompte("Importer une annonce avec l'IA", formulaire, alerte);
+    let nom = ""; try { nom = localStorage.getItem(RETOUR) || ""; } catch (e) {}
+    const defaut = conf.importActif !== false ? "import" : conf.catalogueActif ? "recherche" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
   }).catch(() => {});
 }
+racine.BilanCompte = { charger, session, avecCompte, ecrans };
 })(typeof window === "undefined" ? {} : window);

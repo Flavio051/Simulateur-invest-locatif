@@ -1,0 +1,120 @@
+// Sauvegarde en ligne sur plusieurs appareils simulés, avec une vraie base : voir « Tests » dans docs/DEPLOIEMENT.md
+// POSTGREST=http://localhost:3999 SECRET=… (jwt-secret de PostgREST) SUPABASE_JS=chemin/vers/supabase.js node tests/cloud.navigateur.js ; CAPTURES=dossier enregistre les écrans.
+const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http"), { createHmac } = require("crypto");
+const { chromium } = require("playwright");
+const { POSTGREST, SECRET, SUPABASE_JS, CAPTURES: cap } = process.env, racine = path.join(__dirname, "..");
+if (!POSTGREST || !SECRET || !SUPABASE_JS) { console.error("POSTGREST, SECRET et SUPABASE_JS sont nécessaires."); process.exit(1); }
+const U1 = "00000000-0000-0000-0000-000000000001", U2 = "00000000-0000-0000-0000-000000000002", b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+const jeton = (sub, role = "authenticated") => { const t = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub, role, exp: Math.floor(Date.now() / 1000) + 3600 }); return t + "." + createHmac("sha256", SECRET).update(t).digest("base64url"); };
+const base = async (user, q = "", o = {}) => { const r = await fetch(`${POSTGREST}/sauvegardes${q}`, Object.assign({ headers: { Authorization: "Bearer " + jeton(user), "Content-Type": "application/json" } }, o)); assert.ok(r.ok, r.status + ""); const t = await r.text(); return t ? JSON.parse(t) : null; };
+const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+// La page servie donne en plus aux tests l'accès aux fonctions internes du simulateur
+const source = fs.readFileSync(path.join(racine, "index.html"), "utf8"), page = source.replace("window.BilanLocatif = {", "window.T = { get S() { return S; }, get db() { return db; }, get PR() { return PR; }, save, saveProfils, profilPropre, newSim, switchTo, openSims };\nwindow.BilanLocatif = {");
+assert.notStrictEqual(page, source);
+
+(async () => {
+  const srv = http.createServer((q, r) => { const f = path.join(racine, q.url.split(/[?#]/)[0] === "/" ? "index.html" : q.url.split(/[?#]/)[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" }); r.end(f.endsWith("index.html") ? page : fs.readFileSync(f)); });
+  await new Promise(ok => srv.listen(0, ok)); const U = `http://localhost:${srv.address().port}/`, nav = await chromium.launch();
+  // Un appareil : son propre navigateur, relié à la vraie base par la vraie bibliothèque
+  const appareil = async (user, o = {}) => {
+    const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, erreurs: [], appels: [], coupe: false, avant: null };
+    p.on("pageerror", e => A.erreurs.push(e.message));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans}}` }));
+    await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
+    await ctx.route("https://geo.api.gouv.fr/**", r => r.abort());
+    await ctx.route("https://projet.supabase.co/**", async r => {
+      const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" }, u = new URL(q.url());
+      if (A.coupe) return r.abort(); if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+      A.appels.push({ m: q.method(), u: u.pathname + u.search, corps: q.postData() });
+      if (!u.pathname.startsWith("/rest/v1")) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
+      if (A.avant && await A.avant(q.method())) A.avant = null;
+      const H = Object.fromEntries(["authorization", "content-type", "accept", "prefer"].filter(k => q.headers()[k]).map(k => [k, q.headers()[k]]));
+      const x = await fetch(POSTGREST + u.pathname.slice(8) + u.search, { method: q.method(), headers: H, body: q.postData() || undefined });
+      await r.fulfill({ status: x.status, headers: h, contentType: "application/json", body: await x.text() }).catch(() => {});
+    });
+    Object.assign(A, {
+      compte: async id => { await p.evaluate(([t, id]) => localStorage.setItem("sb-projet-auth-token", JSON.stringify({ access_token: t, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id, email: "compte" + id.slice(-1) + "@exemple.fr" } })), [jeton(id), id]); await p.reload(); },
+      ecran: async () => { await p.evaluate(() => { BilanCompte.avecCompte("cloud"); }); await p.waitForSelector("#dialog .cl-d"); },
+      fermer: () => p.keyboard.press("Escape"),
+      activer: async profils => { await A.ecran(); if (profils) await p.check("#cl-profils"); await p.click("[data-cl-active]"); await p.waitForSelector("[data-cl-sync]"); await A.fermer(); },
+      sync: () => p.evaluate(() => BilanCloud.synchroniser()),
+      etat: () => p.evaluate(() => JSON.parse(localStorage.getItem("bilan-locatif-cloud"))),
+      sims: () => p.evaluate(() => Object.fromEntries(Object.values(BilanLocatif.donnees.lire().sims).map(x => [x.s.name, x.s.prix]))),
+      profils: () => p.evaluate(() => Object.values(BilanLocatif.donnees.lire().profils).map(x => x.nom).sort()),
+      ouvrir: nom => p.evaluate(n => T.switchTo(Object.keys(T.db.sims).find(k => T.db.sims[k].s.name === n)), nom),
+      modifier: (prix, nom) => p.evaluate(([v, n]) => { T.S.prix = v; if (n) T.S.name = n; T.save(); }, [prix, nom]),
+      nouvelle: (nom, prix) => p.evaluate(([n, v]) => { T.newSim(); T.S.name = n; T.S.prix = v; T.save(); }, [nom, prix]),
+      supprimer: async nom => { const id = await p.evaluate(n => { T.openSims(); return Object.keys(T.db.sims).find(k => T.db.sims[k].s.name === n); }, nom); await p.click(`[data-del="${id}"]`); await p.click(`[data-delok="${id}"]`); await A.fermer(); },
+      fin: async () => { assert.deepStrictEqual(A.erreurs, []); await ctx.close(); }
+    });
+    await p.goto(U); if (user) await A.compte(user); return A;
+  };
+  const vide = () => Promise.all([U1, U2].map(u => base(u, "?genre=neq.x", { method: "DELETE" })));
+  const ecrits = A => A.appels.filter(x => /sauvegardes/.test(x.u) && x.m !== "GET");
+  try {
+    await vide();
+    { // Désactivée, ou pas encore activée : rien ne part
+      const Z = await appareil(U1, { sans: true }); await Z.p.evaluate(() => T.openSims()); assert.strictEqual(await Z.p.locator("[data-cl-ouvrir]").count(), 0); await Z.fin();
+      const A = await appareil(U1); await A.nouvelle("Lyon", 150000); await A.p.waitForTimeout(3600); assert.deepStrictEqual(A.appels, []); await A.fin(); console.log("ok  rien n'est envoyé avant l'activation");
+    }
+    { // Sans compte : la fenêtre de connexion, et le lien reçu ramène ici
+      const A = await appareil(null, TEL); await A.p.evaluate(() => T.openSims()); await A.p.click("[data-cl-ouvrir]"); await A.p.fill("#ia-mail", "a@exemple.fr"); await A.p.click("[data-ia-mail] button"); await A.p.waitForFunction(() => /Lien envoyé/.test(document.querySelector(".ia-msg").textContent));
+      await A.p.goto(U + "?r#error=access_denied&error_description=expire"); await A.p.waitForFunction(() => /Sauvegarde en ligne/.test(document.querySelector("#dialog").textContent)); await A.fin(); console.log("ok  connexion, puis retour sur la sauvegarde");
+    }
+    const A = await appareil(U1), B = await appareil(U1, TEL);
+    { // Premier envoi, puis réception sur le téléphone
+      await A.nouvelle("Lyon", 150000); await A.activer(); let L = await base(U1); assert.deepStrictEqual(L.map(x => x.contenu.s.name), ["Lyon"], "l'exemple d'accueil n'est pas envoyé"); assert.ok(L.every(x => x.genre === "simulation"));
+      await B.activer(); assert.deepStrictEqual(await B.sims(), { Lyon: 150000 }, "l'exemple du téléphone est remplacé"); assert.strictEqual(await B.p.evaluate(() => T.S.name), "Lyon");
+      const n = ecrits(A).length + ecrits(B).length; await A.sync(); await B.sync(); await A.p.reload(); await A.sync(); await B.ouvrir("Lyon"); await B.sync(); assert.strictEqual(ecrits(A).length + ecrits(B).length, n, "rien à renvoyer sans changement"); console.log("ok  envoi, puis réception sur un autre appareil");
+    }
+    { // Modification : envoyée toute seule, reçue de l'autre côté
+      await B.modifier(140000); for (let i = 0; i < 40 && (await base(U1))[0].version < 2; i++) await B.p.waitForTimeout(200);
+      assert.strictEqual((await base(U1))[0].contenu.s.prix, 140000); await A.sync(); assert.strictEqual((await A.sims()).Lyon, 140000); console.log("ok  modification envoyée seule");
+    }
+    { // Même simulation changée des deux côtés, dont un hors ligne
+      await A.ouvrir("Lyon"); B.coupe = true; await B.modifier(111000); await B.sync(); await B.ecran(); assert.match(await B.p.textContent("[data-cl-etat]"), /pas de connexion/); if (cap) await B.p.screenshot({ path: `${cap}/cloud-tel-hors-ligne.png` }); await B.fermer();
+      await A.modifier(222000); await A.sync(); B.coupe = false; await B.sync(); await A.sync(); const attendu = { Lyon: 222000, "Lyon (version de cet appareil)": 111000 };
+      assert.deepStrictEqual(await B.sims(), attendu); const a = await A.sims(); for (const k in attendu) assert.strictEqual(a[k], attendu[k]); console.log("ok  changée des deux côtés : les deux versions gardées");
+    }
+    { // Les deux envoient au même moment : la base refuse le second, qui relit
+      await A.ouvrir("Lyon"); await A.modifier(1000); A.avant = async m => { if (m !== "PATCH") return false; const [x] = (await base(U1)).filter(x => x.contenu && x.contenu.s.name === "Lyon"); x.contenu.s.prix = 2000; await base(U1, `?id=eq.${x.id}`, { method: "PATCH", body: JSON.stringify({ contenu: x.contenu }) }); return true; };
+      await A.sync(); const a = await A.sims(); assert.strictEqual(a.Lyon, 2000); assert.ok(Object.values(a).includes(1000)); assert.strictEqual(A.avant, null); await B.sync(); console.log("ok  envois simultanés : rien n'est écrasé");
+    }
+    { // Saisie pendant une réception
+      await B.ouvrir("Lyon"); await B.modifier(3000); await B.sync(); await A.nouvelle("Saisie", 10); A.avant = async m => { if (m !== "GET") return false; await A.p.evaluate(() => { T.S.prix = 77; }); return true; }; await A.p.evaluate(() => { T.save(); }); await A.sync();
+      const a = await A.sims(); assert.strictEqual(a.Saisie, 77); assert.strictEqual(a.Lyon, 3000); await A.sync(); console.log("ok  saisie en cours conservée");
+    }
+    { // Suppressions
+      await B.sync(); await A.supprimer("Saisie"); await A.sync(); await B.sync(); assert.ok(!("Saisie" in await B.sims())); const x = (await base(U1)).filter(x => x.supprime); assert.strictEqual(x.length, 1); assert.strictEqual(x[0].contenu, null, "contenu effacé en ligne");
+      await A.supprimer("Lyon"); await B.ouvrir("Lyon"); await B.modifier(4000); await B.sync(); await A.sync(); assert.strictEqual((await A.sims()).Lyon, 4000, "supprimée ici, modifiée ailleurs : gardée");
+      await A.p.evaluate(() => { const k = "bilan-locatif-v1", d = JSON.parse(localStorage.getItem(k)); d.sims = {}; localStorage.setItem(k, JSON.stringify(d)); }); await A.p.reload(); await A.sync(); assert.strictEqual((await A.sims()).Lyon, 4000, "mémoire du navigateur vidée : tout revient"); assert.ok((await base(U1)).filter(x => !x.supprime).length >= 2); console.log("ok  suppressions");
+    }
+    { // Profils emprunteurs : seulement si la case est cochée, et retirés en ligne si on la décoche
+      await A.p.evaluate(() => { T.PR.list = { pa: T.profilPropre({ nom: "Marie" }) }; T.PR.dernier = "pa"; T.saveProfils(); }); await A.sync(); assert.strictEqual((await base(U1, "?genre=eq.profil_emprunteur")).length, 0);
+      await A.ecran(); await A.p.check("#cl-profils"); await A.sync(); await A.sync(); assert.strictEqual((await base(U1, "?genre=eq.profil_emprunteur")).length, 1); assert.deepStrictEqual(await B.profils(), []); await B.sync(); assert.deepStrictEqual(await B.profils(), []);
+      await B.ecran(); await B.p.check("#cl-profils"); await B.sync(); await B.sync(); assert.deepStrictEqual(await B.profils(), ["Marie"]); await B.fermer();
+      await A.p.uncheck("#cl-profils"); await A.p.waitForFunction(() => /ne sont plus en ligne/.test(document.querySelector(".ia-msg").textContent)); assert.strictEqual((await base(U1, "?genre=eq.profil_emprunteur")).length, 0); await B.sync(); assert.strictEqual((await base(U1, "?genre=eq.profil_emprunteur")).length, 0, "l'autre appareil ne les renvoie pas"); assert.deepStrictEqual(await B.profils(), ["Marie"]); assert.strictEqual((await B.etat()).profils, false); await A.fermer(); console.log("ok  profils emprunteurs au choix");
+    }
+    { // Écrans, téléchargement
+      for (const [n, X] of [["ordi", A], ["tel", B]]) {
+        await X.p.evaluate(() => T.openSims()); assert.match(await X.p.textContent("[data-cl-etat]"), /À jour/); if (cap) await X.p.screenshot({ path: `${cap}/cloud-${n}-sims.png` });
+        await X.p.click("[data-cl-ouvrir]"); await X.p.click(".cl-d summary"); await X.p.waitForSelector("#cl-liste .r"); assert.match(await X.p.textContent("#cl-liste"), /Lyon/); if (cap) await X.p.screenshot({ path: `${cap}/cloud-${n}-compte.png` });
+        assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "pas de débordement");
+      }
+      const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cl-telecharger]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.ok(j.sims.some(s => s.name === "Lyon")); await A.fermer(); await B.fermer(); console.log("ok  écrans et téléchargement");
+    }
+    { // Autre compte sur le même appareil : rien n'est envoyé ni mélangé sans nouvelle activation
+      const n = (await base(U1)).length; await B.compte(U2); await B.sync(); assert.strictEqual((await base(U2)).length, 0); await B.ecran(); assert.strictEqual(await B.p.locator("[data-cl-active]").count(), 1); if (cap) await B.p.screenshot({ path: `${cap}/cloud-tel-activation.png` }); assert.strictEqual((await base(U1)).length, n); await B.fermer(); await B.compte(U1); await B.sync(); console.log("ok  changement de compte");
+    }
+    { // Tout effacer en ligne : les appareils gardent tout, et ne renvoient rien
+      const a = await A.sims(), b = await B.sims(); await A.ecran(); await A.p.click(".cl-d summary"); await A.p.click("[data-cl-effacer]"); await A.p.click("#dialog .btn.danger:has-text('Oui')"); await A.p.waitForFunction(() => /sont effacées/.test(document.querySelector(".ia-msg").textContent)); await A.fermer();
+      await A.sync(); await B.sync(); assert.strictEqual((await base(U1)).length, 0); assert.deepStrictEqual(await A.sims(), a); assert.deepStrictEqual(await B.sims(), b); assert.strictEqual((await B.etat()).actif, false); console.log("ok  tout effacer en ligne");
+    }
+    { // Suppression du compte
+      const C = await appareil(U2); await C.nouvelle("Metz", 9); await C.activer(); assert.strictEqual((await base(U2)).length, 1); await C.ecran(); await C.p.click(".cl-d summary"); await C.p.click("[data-cl-compte]"); await C.p.click("#dialog .btn.danger:has-text('Oui')"); await C.p.waitForFunction(() => /sont supprimés/.test(document.querySelector("#dialog").textContent));
+      assert.strictEqual((await base(U2)).length, 0); assert.strictEqual((await C.sims()).Metz, 9); assert.strictEqual(await C.p.evaluate(() => localStorage.getItem("sb-projet-auth-token")), null); await C.fin(); console.log("ok  suppression du compte");
+    }
+    await A.fin(); await B.fin();
+  } finally { await nav.close(); srv.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

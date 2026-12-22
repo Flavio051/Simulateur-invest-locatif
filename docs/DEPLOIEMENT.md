@@ -64,6 +64,27 @@ Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publisha
 - Leurs conditions demandent d'effacer les données dans les 30 jours après la fin du contrat, simulations importées comprises.
 - N'ouvre pas la recherche au public sans avis juridique : l'éditeur du site répond de l'affichage des annonces.
 
+## « Sauvegarde en ligne », en test
+
+- Elle demande la table `sauvegardes` (`supabase/migrations/20261222170000_sauvegardes.sql`) et `cloudActif: true` dans `config.js`. Aucune clé secrète. Elle marche sans la migration de l'import avec l'IA.
+- Rien ne part avant que la personne l'active, appareil par appareil. Les profils emprunteurs (revenus, crédits) ont leur propre case, décochée au départ.
+- Chaque compte ne voit que ses lignes : c'est la base qui l'impose. Limites : 900 lignes par compte, 100 000 caractères par simulation.
+- Même simulation changée sur deux appareils : les deux versions sont gardées. Une suppression ne passe sur les autres appareils que si elle est faite dans le simulateur ; vider le navigateur ne supprime rien en ligne.
+- La personne peut voir, télécharger et effacer ses données, et supprimer son compte, depuis « Mes simulations > Sauvegarde en ligne ».
+- À la fin d'un contrat Regroupe Immo, les annonces copiées dans les simulations en ligne sont aussi à effacer (champ `contenu -> 's' -> 'annonce'`). Rien n'est automatique pour l'instant.
+- Avant l'ouverture au public : une politique de confidentialité, et un service d'envoi d'e-mails (celui de Supabase n'écrit qu'aux membres du projet).
+
+### Tests
+
+Sur une base PostgreSQL locale vide, jamais sur Supabase :
+
+```sh
+psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f tests/sauvegardes.sql
+node tests/cloud.test.js
+# Plusieurs appareils simulés : lancer PostgREST sur cette base (db-anon-role "anon", jwt-secret au choix), puis
+POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/supabase.js node tests/cloud.navigateur.js
+```
+
 ## Quotas
 
 Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être facturée par Anthropic : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
@@ -75,4 +96,4 @@ on conflict (user_id) do update set formule = excluded.formule, fin = excluded.f
 
 ## Revenir en arrière
 
-Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles.
+Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles, et celles de la sauvegarde en ligne restent sur chaque appareil. Pour couper seulement la sauvegarde : `cloudActif: false`.
