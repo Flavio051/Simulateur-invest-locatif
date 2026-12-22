@@ -83,7 +83,7 @@ for (const sc of SCENARIOS) {
 }
 Deno.test("conversation : coordonnées retirées avant l'envoi", async () => {
   const g = google(ok({ parcours: null, reponse: "Bien.", choix: [], changements: [] }));
-  await converser(g.ia(), { parcours: null, criteres: {}, bilan: { manque: [], alertes: [], aConfirmer: [], pret: false }, messages: [{ auteur: "personne", texte: "Mon mail : a.b@exemple.fr" }], question: "Appelez-moi au 06 12 34 56 78, budget 215 000 €", date: "2026-12-22" });
+  await converser(g.ia(), { parcours: null, criteres: {}, bilan: { manque: [], alertes: [], aConfirmer: [], pret: false, sansAnnonce: null }, messages: [{ auteur: "personne", texte: "Mon mail : a.b@exemple.fr" }], question: "Appelez-moi au 06 12 34 56 78, budget 215 000 €", date: "2026-12-22" });
   const t = JSON.stringify(g.appels[0].corps.contents); assert.doesNotMatch(t, /12 34|exemple\.fr/); assert.match(t, /215 000 €/);
 });
 Deno.test("conversation : quota épuisé, rien de perdu et rien de décompté", async () => {

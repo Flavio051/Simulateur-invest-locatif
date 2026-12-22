@@ -1,6 +1,6 @@
 // Le déroulé d'une demande, sans dépendre de Supabase ni du modèle : tout passe par « Services », remplacé dans les tests.
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
-import { bilan, CHAMPS, concerne, controler, type Criteres, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
+import { bilan, CHAMPS, concerne, controler, type Criteres, nomDe, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
 import { lireBiens, pourIA, sansChiffreInvente } from "../_shared/etude.ts";
 import type { Entree, Message } from "./modele.ts";
@@ -66,7 +66,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
         if (d.valeur === null || d.valeur === "") e.retirer.push(d.champ);
         else {
           const c = saisir(d.champ, d.valeur, d.importance, date);
-          if (!c) return err(422, "valeur", `« ${CHAMPS[d.champ].nom} » : cette valeur ne convient pas.`);
+          if (!c) return err(422, "valeur", `« ${nomDe(d.champ, p.parcours)} » : cette valeur ne convient pas.`);
           e.poser[d.champ] = c;
         }
       }

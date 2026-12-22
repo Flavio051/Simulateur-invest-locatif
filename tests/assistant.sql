@@ -23,6 +23,8 @@ do $$ declare a uuid := '00000000-0000-0000-0000-000000000001'; b uuid := '00000
   assert (public.reserver_echange(a, 2, 3) ->> 'ok')::boolean, 'limite sur 24 heures';
 end $$;
 
+do $$ declare x text; begin foreach x in array array['patrimoine', 'secondaire', 'terrain', 'pro', 'vente', 'autre', 'locatif'] loop update public.projets set parcours = x; end loop; end $$;
+select pg_temp.refuse($q$ update public.projets set parcours = 'inconnu' $q$);
 insert into public.biens_suivis (projet_id, user_id, ref, statut) values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'favori');
 insert into public.biens_suivis (projet_id, user_id, ref, statut, loyer) values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'ecarte', 700) on conflict (projet_id, source, ref) do update set statut = excluded.statut, loyer = excluded.loyer;
 do $$ begin assert (select count(*) = 1 and min(statut) = 'ecarte' and min(loyer) = 700 from public.biens_suivis), 'un seul suivi par bien'; end $$;
