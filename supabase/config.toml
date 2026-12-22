@@ -1,0 +1,5 @@
+project_id = "bilan-locatif"
+
+[functions.importer-annonce]
+verify_jwt = true
+import_map = "./functions/importer-annonce/deno.json"

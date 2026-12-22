@@ -1,0 +1,67 @@
+// Parcours complet dans un vrai navigateur, serveur simulé : node tests/import-ia.navigateur.js (demande Playwright)
+// SUPABASE_JS=chemin/vers/supabase.js sert la bibliothèque depuis le disque au lieu du CDN ; CAPTURES=dossier enregistre les écrans.
+const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http");
+const { chromium } = require("playwright");
+const racine = path.join(__dirname, ".."), cap = process.env.CAPTURES;
+const TEXTE = "Appartement 3 pièces 62 m² - Nantes (44000)\n215 000 €\nCharges : 110 € par mois. Taxe foncière : 980 € par an. DPE E. Cuisine à revoir.";
+const ch = (valeur, citation, x) => Object.assign({ valeur, citation, statut: "extrait", confiance: "haute", origine: "texte" }, x);
+const REPONSE = { champs: { prix: ch(215000, "215 000 €"), surface: ch(62, "62 m²"), typeBien: ch("appartement", "Appartement"), ville: ch("Nantes", "Nantes"), cp: ch("44000", "44000"), dpe: ch("E", "DPE E"), pieces: ch(3, "3 pièces"),
+  copro: ch(1320, "Charges : 110 € par mois", { note: "Calculé : montant par mois × 12." }), tf: ch(1980, "Taxe foncière : 980 € par an"), etat: ch("renover", "cuisine ancienne", { origine: "photo", statut: "estime", confiance: "moyenne", note: "Estimé d'après les photos : à confirmer en visite." }) },
+  manquants: ["loyer"], ecartes: [], observations: [{ element: "Cuisine", constat: "Meubles anciens, <b>plan de travail</b> usé", travaux: "probable" }], annonce: null, reste: 2 };
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+(async () => {
+  const srv = http.createServer((q, r) => { const f = path.join(racine, q.url.split(/[?#]/)[0] === "/" ? "index.html" : q.url.split(/[?#]/)[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" }); r.end(fs.readFileSync(f)); });
+  await new Promise(ok => srv.listen(0, ok)); const U = `http://localhost:${srv.address().port}/`;
+  const nav = await chromium.launch();
+  const ouvrir = async (config, o = {}) => {
+    const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), erreurs = [], envois = [];
+    p.on("pageerror", e => erreurs.push(e.message));
+    if (config) await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",lienActif:false}` }));
+    if (process.env.SUPABASE_JS) await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(process.env.SUPABASE_JS) }));
+    await ctx.route("https://projet.supabase.co/**", r => {
+      const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+      if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+      envois.push({ url: q.url(), corps: q.postDataJSON(), auth: q.headers().authorization });
+      r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify(/functions/.test(q.url()) ? REPONSE : {}) });
+    });
+    return { ctx, p, erreurs, envois };
+  };
+  const connecte = p => p.evaluate(() => { const b = o => btoa(JSON.stringify(o)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_"), exp = Math.floor(Date.now() / 1000) + 3600;
+    localStorage.setItem("sb-projet-auth-token", JSON.stringify({ access_token: b({ alg: "HS256", typ: "JWT" }) + "." + b({ sub: "u1", exp }) + ".c2ln", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user: { id: "u1", email: "test@exemple.fr" } })); });
+  try {
+    { // Non configuré : rien de nouveau, et l'import classique marche
+      const { p, erreurs, envois, ctx } = await ouvrir(false); await p.goto(U);
+      await p.click("#btn-imp"); assert.strictEqual(await p.locator("[data-ia-ouvrir]").count(), 0);
+      await p.fill("#dialog .im-zone", TEXTE); await p.locator("#dialog .im-zone").blur(); await p.waitForSelector("[data-rv-ok]");
+      assert.strictEqual(await p.locator("#dialog .s-ia").count(), 0); assert.strictEqual(await p.locator("#dialog [data-rv-on]:not(:checked)").count(), 0);
+      await p.click("[data-rv-ok]"); assert.strictEqual(await p.locator("[data-act=ann-sources]").count(), 0);
+      assert.deepStrictEqual(erreurs, []); assert.deepStrictEqual(envois, []); await ctx.close(); console.log("ok  non configuré : simulateur inchangé");
+    }
+    { // Connexion par e-mail
+      const { p, erreurs, envois, ctx } = await ouvrir(true); await p.goto(U); await p.click("#btn-imp"); await p.click("#dialog [data-ia-ouvrir]");
+      await p.fill("#ia-mail", "test@exemple.fr"); await p.click("[data-ia-mail] button"); await p.waitForFunction(() => /Lien envoyé/.test(document.querySelector(".ia-msg").textContent));
+      assert.match(envois[0].url, /\/auth\/v1\/otp/); assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien de connexion demandé");
+    }
+    for (const [nom, o] of [["ordinateur", {}], ["telephone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
+      const { p, erreurs, envois, ctx } = await ouvrir(true, o); await p.goto(U); await connecte(p); await p.reload();
+      await p.evaluate(() => document.querySelector("[data-act=ann-favori]").click()); await p.click("#dialog [data-ia-ouvrir]"); await p.waitForSelector("#ia-texte");
+      await p.fill("#ia-texte", "https://www.leboncoin.fr/ad/ventes_immobilieres/1"); await p.click("[data-ia-go]"); assert.match(await p.textContent(".ia-msg"), /Un lien ne suffit pas/);
+      await p.fill("#ia-texte", TEXTE); await p.setInputFiles("#ia-fich", { name: "cuisine.png", mimeType: "image/png", buffer: PNG }); await p.waitForSelector("#ia-liste li");
+      if (cap) await p.screenshot({ path: `${cap}/${nom}-1-import.png` });
+      await p.click("[data-ia-go]"); await p.waitForSelector("[data-rv-ok]");
+      const e = envois.find(x => /importer-annonce/.test(x.url)); assert.deepStrictEqual(Object.keys(e.corps).sort(), ["pdf", "photos", "texte", "url"]); assert.strictEqual(e.corps.texte, TEXTE); assert.strictEqual(e.corps.photos[0].type, "image/jpeg"); assert.match(e.auth, /^Bearer .+/);
+      const coche = k => p.isChecked(`[data-rv-on="${k}"]`);
+      assert.ok(await coche("prix")); assert.ok(await coche("copro")); assert.ok(!(await coche("etat")), "estimé : pas coché"); assert.ok(!(await coche("tf")), "désaccord avec la lecture classique : pas coché");
+      assert.strictEqual(await p.locator("#dialog .list b b").count(), 0, "texte de l'IA échappé");
+      if (cap) { await p.screenshot({ path: `${cap}/${nom}-2-verification.png` }); await p.locator("#dialog [data-rv-ok]").scrollIntoViewIfNeeded(); await p.screenshot({ path: `${cap}/${nom}-3-verification-bas.png` }); }
+      await p.fill('[data-rv="prix"]', "210 000"); await p.click("[data-rv-ok]");
+      await p.waitForTimeout(500); await p.reload(); await p.waitForSelector("[data-act=ann-sources]");
+      const s = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); return d.sims[d.cur].s; });
+      assert.strictEqual(s.prix, 210000); assert.strictEqual(s.surface, 62); assert.strictEqual(s.copro.v, 1320); assert.strictEqual(s.tf.v, null); assert.strictEqual(s.annonce.infos.pieces, 3);
+      await p.click("[data-act=ann-sources]"); assert.match(await p.textContent("#dialog"), /Corrigé par toi \(lu : 215/);
+      if (cap) await p.screenshot({ path: `${cap}/${nom}-4-sources.png` });
+      assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  import complet, " + nom);
+    }
+  } finally { await nav.close(); srv.close(); }
+})().catch(e => { console.error("ÉCHEC", e); process.exit(1); });

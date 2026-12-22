@@ -21,3 +21,11 @@ Gratuit, sans compte : tout reste enregistré dans ton navigateur.
 - [Calculateur rentier](https://flavio051.github.io/calculateur-rentier/)
 
 Tests du lecteur d'annonce : `node tests/lecteur-annonce.test.js`
+
+## Import avec l'IA (facultatif, désactivé par défaut)
+
+Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur le passage dont elle vient. Il faut un serveur : voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md). Tant que `config.js` est vide, le simulateur reste tel quel, sans compte ni serveur.
+
+- `ia.js` : fenêtre d'import et connexion ; `supabase/` : serveur, quotas et contrôle des réponses de l'IA
+- Tests du serveur : `cd supabase/functions/importer-annonce && deno test --allow-env`
+- Parcours dans un navigateur : `node tests/import-ia.navigateur.js`
