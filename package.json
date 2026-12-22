@@ -1,0 +1,8 @@
+{
+  "name": "bilan-locatif",
+  "private": true,
+  "description": "Outils de test. Le site (index.html) n'a besoin d'aucune installation.",
+  "scripts": { "test": "node tests/lecteur-annonce.test.js && node --test tests/*.test.mjs" },
+  "engines": { "node": ">=22.18" },
+  "devDependencies": { "@anthropic-ai/sdk": "1.23.0", "@electric-sql/pglite": "0.6.4" }
+}

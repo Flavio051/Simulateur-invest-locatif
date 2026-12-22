@@ -1,0 +1,6 @@
+# Configuration du projet Supabase (voir docs/DEPLOIEMENT.md). Aucune clé ici.
+project_id = "bilan-locatif"
+
+[functions.bilan]
+# La plateforme refuse déjà les appels sans jeton de connexion ; la fonction revérifie l'utilisateur ensuite.
+verify_jwt = true
