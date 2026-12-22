@@ -1,6 +1,6 @@
 // Parler d'un bien : données réduites à l'utile, écarts calculés ici, chiffres de l'IA relus
 import assert from "node:assert/strict";
-import { lireBiens, pourIA, sansChiffreInvente } from "../_shared/etude.ts";
+import { lireBiens, lireSimulation, pourIA, sansChiffreInvente, simulationPourIA } from "../_shared/etude.ts";
 import { toursDe } from "./modele.ts";
 import { type Services, traiter } from "./traiter.ts";
 import { memoire } from "../../../tests/assistant-memoire.ts";
@@ -34,4 +34,23 @@ Deno.test("l'IA reçoit les biens étudiés, et sa réponse enregistrée est rel
   assert.match(recu[0], /biens_etudies.*Reims.*-182/); assert.match(r.message.texte, /-182 €.*\n\nJ'ai retiré/s); assert.ok(!/300 000/.test((await dem({ action: "ouvrir" })).messages[1].texte));
   await dem({ action: "message", projet, texte: "Merci" }); assert.ok(!/biens_etudies/.test(recu[1]));
   assert.equal((await dem({ action: "message", projet, texte: "x", biens: [{}] })).statut, 400); assert.equal(recu.length, 2);
+});
+
+const RG = { actuel: "lmnpReel", annees: 10, sortieComptee: true, liste: [
+  { regime: "lmnpReel", conditions: false, cashflow: 22, avant_impot: 22, impot: 0, imposable: 0, comptable: 450, impot_revente: 8930, enrichissement: 48275, tri: 6.8 },
+  { regime: "sciIs", conditions: false, cashflow: 40, avant_impot: 40, impot: 0, imposable: 0, comptable: 1500, impot_revente: 9399, enrichissement: 31005, tri: 4.6, sortie: 14192, note: "secret" },
+  { regime: "jeanbrun", conditions: true, cashflow: 63, impot: 5677, enrichissement: 56160 }] };
+Deno.test("régimes : relus, nommés par le serveur, et un régime sous conditions n'est jamais le meilleur", () => {
+  const s = simulationPourIA(lireSimulation({ chiffres: { prix: 187000, loyer: 1100 }, hypotheses: ["Tranche d'impôt de 30 %"], regimes: RG, nom: "secret" })!) as unknown as Record<string, Record<string, unknown>>, c = s.comparaison_des_regimes;
+  assert.equal(c.meilleur_cashflow, "SCI à l'IS"); assert.equal(c.meilleur_gain_total, "Meublé, LMNP au régime réel"); assert.ok(!/secret/.test(JSON.stringify(s)));
+  assert.match(JSON.stringify(c), /pas de l'argent dans la poche.*31,4 %.*compté une seule fois/);
+  assert.match(JSON.stringify(simulationPourIA(lireSimulation({ chiffres: { prix: 1 }, regimes: { ...RG, sortieComptee: false } })!)), /trop favorable/);
+  for (const x of [undefined, null, 4, {}, { chiffres: { loyer: 5 } }]) assert.equal(lireSimulation(x), null);
+  for (const r of [{ ...RG, actuel: "x" }, { ...RG, annees: 0 }, { ...RG, liste: [RG.liste[0], RG.liste[0]] }, { ...RG, liste: [{ regime: "sciIs" }] }]) assert.equal(lireSimulation({ chiffres: { prix: 1 }, regimes: r })!.regimes, null);
+});
+Deno.test("simulation seule : l'IA la reçoit, et un chiffre absent est retiré", async () => {
+  const recu: string[] = [], s: Services = { ...memoire(), converser: (e) => { recu.push(toursDe(e).at(-1)!.texte); return Promise.resolve({ brut: { parcours: null, changements: [], choix: [], reponse: "Le cash-flow de la SCI est de 40 € par mois. L'impôt de sortie de 31,4 % n'y est pas. Il monterait à 900 € par mois." }, modele: "m", entree: 1, sortie: 1 }); } };
+  const dem = async (d: unknown) => await (await traiter(new Request("https://f/", { method: "POST", headers: { origin: "https://site.fr", authorization: "Bearer a" }, body: JSON.stringify(d) }), s)).json();
+  const projet = (await dem({ action: "ouvrir" })).projet.id, r = await dem({ action: "message", projet, texte: "Pourquoi la SCI ?", simulation: { chiffres: { prix: 187000 }, hypotheses: [], regimes: RG } });
+  assert.match(recu[0], /"simulation".*comparaison_des_regimes/); assert.match(r.message.texte, /40 € par mois\. L'impôt de sortie de 31,4 % n'y est pas\.\n\nJ'ai retiré.*le simulateur/s); assert.ok(!/900/.test(r.message.texte));
 });

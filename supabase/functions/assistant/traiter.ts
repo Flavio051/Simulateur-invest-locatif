@@ -2,7 +2,7 @@
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, nomDe, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
-import { lireBiens, pourIA, sansChiffreInvente } from "../_shared/etude.ts";
+import { lireBiens, lireSimulation, pourIA, sansChiffreInvente, simulationPourIA } from "../_shared/etude.ts";
 import { type Droits, pluriel } from "../_shared/formule.ts";
 import type { Entree, Message } from "./modele.ts";
 
@@ -29,7 +29,7 @@ export const MESSAGE_MAX = 2000, MEMOIRE = 40;
 const estParcours = (p: unknown): p is Parcours => typeof p === "string" && Object.hasOwn(PARCOURS, p);
 
 export async function traiter(req: Request, s: Services): Promise<Response> {
-  const passage = await passer(req, s, 20000, "Message trop long.");
+  const passage = await passer(req, s, 30000, "Message trop long.");
   if (passage instanceof Response) return passage;
   const { user, corps: d, rep, err } = passage;
   if (!estTesteur(user, s.testeurs)) return err(403, "test", "L'assistant est en phase de test, réservé à quelques comptes.");
@@ -83,21 +83,22 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (question.length > MESSAGE_MAX) return err(413, "taille", `Message trop long : ${MESSAGE_MAX} caractères au plus.`);
     const biens = lireBiens(d.biens);
     if (!biens) return err(400, "biens", "Ce bien n'a pas pu être transmis à l'assistant. Rouvrez son analyse et réessayez.");
+    const simulation = lireSimulation(d.simulation);
     if (!s.converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
     const messages = (await s.messages(user.id, p.id)).slice(-MEMOIRE);
     const res = await s.reserver(user.id);
     if (!res.ok || !res.id) return err(429, res.motif || "quota", "La limite de messages du jour est atteinte. Vous pouvez continuer à remplir le résumé à la main.");
     let conso: Conso | undefined;
     try {
-      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens });
+      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens, simulation });
       conso = { modele: sortie.modele, entree: sortie.entree, sortie: sortie.sortie };
       const b = (sortie.brut && typeof sortie.brut === "object" ? sortie.brut : {}) as Record<string, unknown>;
       let reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 4000) : "";
       if (!reponse) throw new Illisible("vide", conso);
-      if (biens.length) {
-        const v = sansChiffreInvente(reponse, [JSON.stringify(pourIA(biens)), Object.values(p.criteres).map((c) => c.valeur).join(" ; "), question, ...messages.filter((m) => m.auteur === "personne").map((m) => m.texte)]);
+      if (biens.length || simulation) {
+        const v = sansChiffreInvente(reponse, [JSON.stringify(pourIA(biens)), simulation ? JSON.stringify(simulationPourIA(simulation)) : "", Object.values(p.criteres).map((c) => c.valeur).join(" ; "), question, ...messages.filter((m) => m.auteur === "personne").map((m) => m.texte)]);
         if (v.retirees) console.warn("assistant : phrases retirées,", v.retirees);
-        reponse = !v.retirees ? reponse : (v.texte ? v.texte + "\n\n" : "") + "J'ai retiré une partie de ma réponse : elle citait un chiffre absent des calculs. Les chiffres vérifiés sont dans l'analyse du bien.";
+        reponse = !v.retirees ? reponse : (v.texte ? v.texte + "\n\n" : "") + `J'ai retiré une partie de ma réponse : elle citait un chiffre absent des calculs. Les chiffres vérifiés sont dans ${biens.length ? "l'analyse du bien" : "le simulateur"}.`;
       }
       const parcours = estParcours(b.parcours) ? b.parcours : null;
       const ch = controler(b.changements, question, parcours ?? p.parcours, p.criteres, date);
