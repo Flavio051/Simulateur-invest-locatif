@@ -3545,6 +3545,7 @@ function ouvrirRevue(r) {
     ${r.observations && r.observations.length ? `<div class="rt" style="margin-top:12px">Ce qui se voit sur les photos</div><div class="list">${r.observations.map(o => `<div class="r"><span><b>${esc(o.element)}</b> : ${esc(o.constat)}</span><b>${o.travaux === "probable" ? "Travaux probables" : o.travaux === "possible" ? "Travaux possibles" : "Rien d'apparent"}</b></div>`).join("")}</div><p class="hint">Une photo ne montre pas l'électricité, la plomberie, la toiture ou l'humidité : fais vérifier en visite.</p>` : ""}
     ${manque.length ? `<p class="note" style="margin-top:12px"><b>Pas dans l'annonce :</b> ${esc(manque.join(", "))}. ${r.champs.loyer ? "" : "Pour le loyer, le simulateur te donne juste après le loyer d'équilibre et les annonces de location comparables."}</p>` : ""}
     ${vide ? "" : `<div class="rv-cible" role="radiogroup" aria-label="Où mettre ces chiffres"><label><input type="radio" name="rv-cible" value="nouvelle" checked> Nouvelle simulation</label><label><input type="radio" name="rv-cible" value="actuelle"> Mettre à jour « ${esc(S.name)} »</label></div>`}
+    ${r.depart ? `<p class="hint">Une nouvelle simulation démarre en LMNP au réel, avec un crédit sur 25 ans et une gestion par toi-même. Tu peux tout changer ensuite.</p>` : ""}
     <div class="ctas"><button type="button" class="btn primary" data-rv-ok>Remplir le simulateur</button><button type="button" class="btn" data-rv-non>Annuler</button></div>`);
 }
 function nomAnnonce(r, c) {
@@ -3562,7 +3563,9 @@ function appliquerRevue() {
   });
   const cible = ($("#dialog input[name=rv-cible]:checked") || {}).value || "actuelle";
   closeModal();
+  const vierge = S.prix == null && S.surface == null && !S.annonce;
   if (cible === "nouvelle") newSim();
+  if (r.depart && (cible === "nouvelle" || vierge)) Object.assign(S, clone(r.depart)); // bien venu de la recherche : jamais sur une simulation déjà remplie
   if ("prix" in c) { S.prix = c.prix; S.variationPrix = 0; }
   if ("agence" in c) { S.agenceMode = "fixe"; S.agence = c.agence; }
   if ("surface" in c) S.surface = c.surface;

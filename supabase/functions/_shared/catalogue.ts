@@ -76,6 +76,8 @@ export function parametres(d: any): URLSearchParams | null {
   } else if (communes.length) q.set("commune", communes.join(","));
   else if (typeof d.departement === "string" && /^(\d{2,3}|2[AB])$/.test(d.departement)) q.set("departement", d.departement);
   else return null;
+  // Neuf : programmes et maisons à construire, selon le classement du fournisseur
+  if (d.neuf === "neuf" || d.neuf === "ancien") q.set("neuf", d.neuf === "neuf" ? "only" : "exclude");
   q.set("property_type", TYPES.includes(d.type) ? d.type : TYPES.join(","));
   for (const [k, v, max, entier] of [["min_price", d.prixMin, 5e7, true], ["max_price", d.prixMax, 5e7, true], ["min_surface", d.surfaceMin, 5000, false], ["max_surface", d.surfaceMax, 5000, false], ["min_rooms", d.piecesMin, 50, true]] as const) {
     const n = borne(v, max); if (n) q.set(k, String(entier ? Math.max(1, Math.round(n)) : n));

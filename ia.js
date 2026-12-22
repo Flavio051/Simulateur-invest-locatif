@@ -20,17 +20,21 @@ function fusionner(r, rep) {
   if (C.prixAffiche && C.agence && +C.agence.valeur > 0 && !infos.prixAffiche) infos.prixAffiche = C.prixAffiche.valeur;
   return Object.assign({}, r, { champs, infos, observations: rep.observations || [], ia: true });
 }
+/* Réglages de départ d'une nouvelle simulation issue de la recherche, choisis par Flavio ; tout reste modifiable ensuite. */
+const DEPART = { regime: "lmnpReel", duree: 25, gerance: { mode: "pct", v: 0 } };
 /* Une fiche du catalogue, prête pour l'écran de vérification : la description est lue par le lecteur classique, les données du fournisseur priment. */
-function depuisFiche(b, lireAnnonce, hoteDe) {
+function depuisFiche(b, lireAnnonce, hoteDe, neuf) {
   const lien = b.liens[0], url = lien ? lien.url : "", r = lireAnnonce({ url, host: hoteDe(url), texte: b.texte, titre: b.titre, photos: [] });
   const C = r.champs, pose = (k, v) => { if (v != null && v !== "") C[k] = { v, src: "site" }; };
   const net = C.prix && C.agence && C.agence.v > 0 && Math.abs(C.prix.v + C.agence.v - b.prix) <= b.prix * 0.005; // prix hors honoraires lu dans la description
   if (!net) { pose("prix", b.prix); if (C.agence && C.agence.v > 0) delete C.agence; }
   pose("surface", b.surface); pose("ville", b.ville); pose("dpe", b.dpe);
   if (b.type === "appartement" || b.type === "maison") pose("typeBien", b.type); else delete C.typeBien;
+  // Recherche « neuf » ou « ancien » : le classement du fournisseur prime sur les mots de la description
+  if (neuf === "neuf") pose("etat", "neuf"); else if (neuf === "ancien" && C.etat && C.etat.v === "neuf") delete C.etat;
   if (b.pieces) r.infos.pieces = b.pieces;
   if (net) r.infos.prixAffiche = b.prix;
-  return Object.assign(r, { site: r.site || (lien ? lien.site : ""), titre: b.titre, desc: b.description, photos: b.photos, publieLe: b.depuis || r.publieLe });
+  return Object.assign(r, { site: r.site || (lien ? lien.site : ""), titre: b.titre, desc: b.description, photos: b.photos, publieLe: b.depuis || r.publieLe, depart: DEPART });
 }
 /* Paris, Lyon et Marseille : le code postal désigne un arrondissement, que la recherche connaît par son propre code */
 function arrondissement(cp) {
@@ -155,10 +159,10 @@ function ecranTrouver() {
   const choix = (id, lab, L) => `<div><label for="tr-${id}">${lab}</label><select class="selbox" id="tr-${id}">${L.map(([v, t]) => `<option value="${v}"${f[id] === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
   B.openModal(B.mHead(TROUVER) + `<form data-tr-form class="tr-f"><div class="tr-2"><label for="tr-lieu">Ville, code postal ou département</label><input class="txt" id="tr-lieu" required maxlength="80" value="${esc(f.lieu || "")}" placeholder="Reims, 51100 ou 51"></div>
     ${choix("rayon", "Autour", [["", "Ce lieu seulement"], ["5", "5 km"], ["10", "10 km"], ["20", "20 km"], ["50", "50 km"]])}${choix("type", "Type de bien", [["", "Tous"], ["appartement", "Appartement"], ["maison", "Maison"], ["immeuble", "Immeuble"]])}
-    ${champ("prixMin", "Prix minimum (€)", "")}${champ("prixMax", "Prix maximum (€)", "")}${champ("surfaceMin", "Surface minimum (m²)", "")}${champ("surfaceMax", "Surface maximum (m²)", "")}${champ("piecesMin", "Pièces minimum", "")}
+    ${champ("prixMin", "Prix minimum (€)", "")}${champ("prixMax", "Prix maximum (€)", "")}${champ("surfaceMin", "Surface minimum (m²)", "")}${champ("surfaceMax", "Surface maximum (m²)", "")}${champ("piecesMin", "Pièces minimum", "")}${choix("neuf", "Neuf ou ancien", [["", "Les deux"], ["ancien", "Ancien"], ["neuf", "Neuf"]])}
     ${choix("dpe", "DPE", [["", "Tous"]].concat("BCDEF".split("").map(l => [l, l + " ou mieux"])))}
     <div class="ctas tr-2"><button type="submit" class="btn primary">Chercher</button></div></form><p class="msg ia-msg" aria-live="polite"></p><div id="tr-res"></div>
-    <p class="note">Annonces fournies par Regroupe Immo, sans viager, enchères, résidences gérées ni biens sous compromis. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
+    <p class="note">Annonces fournies par Regroupe Immo, sans viager, enchères, résidences gérées ni biens sous compromis. « Neuf » regroupe les programmes neufs et les maisons à construire. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
   if (rech && rech.biens) afficher();
 }
 function afficher() {
@@ -174,11 +178,11 @@ async function chercherBiens(suite) {
   try {
     if (!suite) {
       const v = id => $("#tr-" + id).value.trim(), nb = id => { const x = parseFloat(v(id).replace(/\s/g, "").replace(",", ".")); return x > 0 ? x : undefined; }, saisie = {};
-      for (const k of ["lieu", "rayon", "type", "prixMin", "prixMax", "surfaceMin", "surfaceMax", "piecesMin", "dpe"]) saisie[k] = v(k);
+      for (const k of ["lieu", "rayon", "type", "prixMin", "prixMax", "surfaceMin", "surfaceMax", "piecesMin", "neuf", "dpe"]) saisie[k] = v(k);
       if (nb("prixMin") > nb("prixMax") || nb("surfaceMin") > nb("surfaceMax")) throw erreurLieu("Un minimum dépasse son maximum.");
       if (saisie.rayon && /^(\d{2}|97\d|2[ab])$/i.test(saisie.lieu)) throw erreurLieu("Pour chercher autour, indique une ville ou un code postal.");
       const l = await lieu(saisie.lieu), autour = saisie.rayon && l.centre;
-      const q = Object.assign({}, autour ? { lon: l.centre[0], lat: l.centre[1], rayonKm: +saisie.rayon } : l.q, { type: saisie.type || undefined, prixMin: nb("prixMin"), prixMax: nb("prixMax"), surfaceMin: nb("surfaceMin"), surfaceMax: nb("surfaceMax"), piecesMin: nb("piecesMin"), dpe: saisie.dpe || undefined });
+      const q = Object.assign({}, autour ? { lon: l.centre[0], lat: l.centre[1], rayonKm: +saisie.rayon } : l.q, { type: saisie.type || undefined, neuf: saisie.neuf || undefined, prixMin: nb("prixMin"), prixMax: nb("prixMax"), surfaceMin: nb("surfaceMin"), surfaceMax: nb("surfaceMax"), piecesMin: nb("piecesMin"), dpe: saisie.dpe || undefined });
       const r = await serveur("trouver-biens", q);
       rech = { saisie, q, nom: l.nom + (autour ? ` et ${saisie.rayon} km autour` : ""), dpe: saisie.dpe, biens: r.biens, lus: r.lus, total: r.total, plafonne: r.plafonne, suite: r.suite };
     } else {
@@ -196,7 +200,7 @@ async function voirBien(i) {
     const { bien: b } = await serveur("trouver-biens", { id: rech.biens[i].id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b;
     B.openModal(B.mHead(b.titre) + (b.photos[0] ? `<img src="${esc(b.photos[0])}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:280px;object-fit:cover;border-radius:12px">` : "") + `<p><b>${B.eur(b.prix)}</b> · ${esc(b.ville)}${b.surface ? ` · ${B.nf(1).format(b.surface)} m²` : ""} ${B.dpeBadge(b.dpe)}</p>${b.retire ? `<p class="msg err">Ce bien n'est plus en vente.</p>` : ""}
       <div class="tr-d">${esc(b.description || "Pas de description.")}</div>
-      <div class="ctas"><button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button><button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button><button type="button" class="btn" data-tr-ouvrir>Retour aux résultats</button></div>
+      <div class="ctas"><button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button>${conf.importActif === false ? "" : `<button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button>`}<button type="button" class="btn" data-tr-ouvrir>Retour aux résultats</button></div>
       <p class="note">Annonce d'origine : ${b.liens.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(", ") || "lien non fourni"}. « Simuler » n'utilise pas d'analyse IA : tu vérifies les chiffres, puis le simulateur calcule.</p>`, { large: true });
   } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Réessaie.", true); }
   finally { occupe = false; }
@@ -208,7 +212,7 @@ document.addEventListener("click", async e => {
   else if (c("[data-tr-ouvrir]")) avecCompte(TROUVER, ecranTrouver);
   else if (c("[data-tr-suite]")) chercherBiens(true);
   else if (c("[data-tr-voir]")) voirBien(+c("[data-tr-voir]").dataset.trVoir);
-  else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe));
+  else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe, rech && rech.q.neuf));
   else if (c("[data-tr-ia]")) { garder((fiche.liens[0] ? fiche.liens[0].url + "\n" : "") + fiche.texte); ouvrir(); }
   else if (c("[data-ia-go]")) analyser();
   else if (c("[data-ia-oter]")) { fichiers.splice(+c("[data-ia-oter]").dataset.iaOter, 1); listeFichiers(); }

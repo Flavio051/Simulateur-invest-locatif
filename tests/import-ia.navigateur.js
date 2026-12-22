@@ -82,8 +82,8 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     for (const [nom, o] of [["ordinateur", {}], ["telephone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
       const { p, erreurs, envois, ctx } = await ouvrir(true, Object.assign({ catalogue: true }, o)); await p.goto(U); await connecte(p); await p.reload();
       if (nom === "ordinateur") await p.click("header [data-tr-ouvrir]"); else { await p.evaluate(() => document.querySelector("#btn-imp").click()); await p.click("#dialog [data-tr-ouvrir]"); }
-      await p.fill("#tr-lieu", "51100"); await p.selectOption("#tr-rayon", "10"); await p.fill("#tr-prixMax", "150 000"); await p.click("[data-tr-form] [type=submit]"); await p.waitForSelector(".tr-b");
-      const e = envois.find(x => /trouver-biens/.test(x.url)).corps; assert.deepStrictEqual(e, { lon: 4.03, lat: 49.25, rayonKm: 10, prixMax: 150000 });
+      await p.fill("#tr-lieu", "51100"); await p.selectOption("#tr-rayon", "10"); await p.fill("#tr-prixMax", "150 000"); await p.selectOption("#tr-neuf", "ancien"); await p.click("[data-tr-form] [type=submit]"); await p.waitForSelector(".tr-b");
+      const e = envois.find(x => /trouver-biens/.test(x.url)).corps; assert.deepStrictEqual(e, { lon: 4.03, lat: 49.25, rayonKm: 10, neuf: "ancien", prixMax: 150000 });
       assert.strictEqual(await p.locator(".tr-b i").count(), 0, "titre échappé"); assert.match(await p.textContent("#tr-res"), /2 biens sur 3/);
       if (cap) await p.screenshot({ path: `${cap}/${nom}-5-recherche.png` });
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "pas de débordement");
@@ -94,6 +94,15 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await p.click('[data-tr-voir="0"]'); await p.click("[data-tr-ia]"); await p.waitForSelector("#ia-texte"); assert.match(await p.inputValue("#ia-texte"), /^https:\/\/a\.exemple\/1\nT2 centre/);
       await p.evaluate(() => document.querySelector("header [data-tr-ouvrir]").click()); await p.waitForSelector(".tr-b"); await p.click('[data-tr-voir="0"]'); await p.click("[data-tr-simuler]"); await p.waitForSelector("[data-rv-ok]"); await p.click("[data-rv-ok]"); await p.waitForTimeout(500);
       const s = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); return d.sims[d.cur].s; }); assert.strictEqual(s.prix, 120000); assert.strictEqual(s.copro.v, 1140); assert.strictEqual(s.annonce.url, "https://a.exemple/1");
+      // Réglages de départ : sur la nouvelle simulation seulement, jamais sur une simulation déjà remplie ni sur un import classique
+      const lireSims = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); return { cur: d.cur, sims: Object.fromEntries(Object.entries(d.sims).map(([k, x]) => [k, [x.s.regime, x.s.duree, x.s.gerance.v]])) }; });
+      const apres = await lireSims(); assert.deepStrictEqual(apres.sims[apres.cur], ["lmnpReel", 25, 0]); for (const k of Object.keys(apres.sims)) if (k !== apres.cur) assert.notStrictEqual(apres.sims[k][0], "lmnpReel", "autres simulations inchangées");
+      await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); Object.assign(d.sims[d.cur].s, { regime: "microbic", duree: 15 }); window.addEventListener("pagehide", () => localStorage.setItem("bilan-locatif-v1", JSON.stringify(d))); }); await p.reload();
+      const ouvrirFiche = async () => { await p.evaluate(() => document.querySelector("header [data-tr-ouvrir]").click()); await p.fill("#tr-lieu", "51100"); await p.click("[data-tr-form] [type=submit]"); await p.click('[data-tr-voir="0"]'); await p.click("[data-tr-simuler]"); await p.waitForSelector("[data-rv-ok]"); };
+      await ouvrirFiche(); if (cap) { await p.locator("[data-rv-ok]").scrollIntoViewIfNeeded(); await p.screenshot({ path: `${cap}/${nom}-7-depart.png` }); } await p.check("#dialog input[name=rv-cible][value=actuelle]"); await p.click("[data-rv-ok]"); await p.waitForTimeout(500);
+      const maj = await lireSims(); assert.deepStrictEqual(maj.sims[maj.cur].slice(0, 2), ["microbic", 15], "mise à jour : réglages gardés"); assert.strictEqual(Object.keys(maj.sims).length, Object.keys(apres.sims).length);
+      await p.evaluate(() => document.querySelector("#btn-imp").click()); await p.fill("#dialog .im-zone", TEXTE); await p.locator("#dialog .im-zone").blur(); await p.waitForSelector("[data-rv-ok]"); await p.click("[data-rv-ok]"); await p.waitForTimeout(500);
+      const colle = await lireSims(); assert.strictEqual(colle.sims[colle.cur][0], "microbic", "import classique : réglages habituels");
       assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  recherche et simulation, " + nom);
     }
   } finally { await nav.close(); srv.close(); }

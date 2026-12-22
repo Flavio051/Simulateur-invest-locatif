@@ -32,6 +32,10 @@ Deno.test("un seul secteur envoyé, et jamais de recherche sans lieu", () => {
   assert.equal(parametres({ prixMax: 100000 }), null); assert.equal(parametres({ departement: "51&x=1" }), null);
   assert.equal(parametres({ communes: ["2A004"] })!.get("commune"), "2A004");
 });
+Deno.test("neuf ou ancien : filtre du fournisseur, sinon les deux", () => {
+  const n = (neuf?: unknown) => parametres({ departement: "51", neuf })!.get("neuf");
+  assert.equal(n("neuf"), "only"); assert.equal(n("ancien"), "exclude"); assert.equal(n(), null); assert.equal(n("x"), null);
+});
 Deno.test("réservé aux comptes de test, fermé par défaut", async () => {
   const { vus, go } = banc({ data: [] });
   assert.equal((await go({ departement: "51" }, "autre")).status, 403); assert.equal((await go({ departement: "51" }, "vide")).status, 403);
