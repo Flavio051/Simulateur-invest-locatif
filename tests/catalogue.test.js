@@ -11,5 +11,9 @@ r = depuisFiche(f("Autre bien à 250 000 €. Surface 90 m². DPE : F."), lireAn
 assert.strictEqual(v(r, "prix"), 120000, "le fournisseur prime"); assert.strictEqual(v(r, "surface"), 40); assert.strictEqual(v(r, "dpe"), "D");
 r = depuisFiche(f("", { type: "immeuble", surface: null, liens: [] }), lireAnnonce, hote);
 assert.strictEqual(v(r, "typeBien"), undefined); assert.strictEqual(r.url, "");
+assert.strictEqual(v(depuisFiche(f("Bel appartement."), lireAnnonce, hote, "neuf"), "etat"), "neuf");
+assert.strictEqual(v(depuisFiche(f("Programme neuf à proximité."), lireAnnonce, hote, "ancien"), "etat"), undefined, "classé ancien par le fournisseur");
+assert.strictEqual(v(depuisFiche(f("Bel appartement."), lireAnnonce, hote), "etat"), undefined);
+assert.deepStrictEqual(r.depart, { regime: "lmnpReel", duree: 25, gerance: { mode: "pct", v: 0 } });
 assert.deepStrictEqual(["75011", "75116", "69003", "13016", "51100", "75000"].map(arrondissement), ["75111", "75116", "69383", "13216", "", ""]);
 console.log("ok  catalogue");
