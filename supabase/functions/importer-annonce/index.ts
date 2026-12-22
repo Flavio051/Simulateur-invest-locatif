@@ -1,19 +1,18 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { createClient } from "@supabase/supabase-js";
 import { lireLien } from "../_shared/catalogue.ts";
+import { liste } from "../_shared/porte.ts";
+import { admin, env, utilisateur } from "../_shared/serveur.ts";
 import { extraire } from "./modele.ts";
 import { traiter } from "./traiter.ts";
 
-const env = (k: string) => Deno.env.get(k) || "";
-const secrets = env("SUPABASE_SECRET_KEYS");
-const admin = createClient(env("SUPABASE_URL"), (secrets && JSON.parse(secrets).default) || env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
 // La fonction doit répondre avant 150 s : un essai de 60 s, puis un second au plus.
 const claude = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), timeout: 60_000, maxRetries: 1 });
 const cleCatalogue = env("REGROUPE_IMMO_API_KEY");
 
 Deno.serve((req) => traiter(req, {
-  origines: env("ORIGINES_AUTORISEES").split(",").map((o) => o.trim()).filter(Boolean),
-  utilisateur: async (jeton) => (await admin.auth.getUser(jeton)).data.user?.id ?? null,
+  origines: liste(env("ORIGINES_AUTORISEES")),
+  testeurs: liste(env("TESTEURS_CATALOGUE")),
+  utilisateur,
   reserver: async (user) => {
     const { data, error } = await admin.rpc("reserver_analyse", { p_user: user, p_plafond_jour: +(env("PLAFOND_ANALYSES_JOUR") || 30) });
     if (error) throw new Error("quota " + error.code);

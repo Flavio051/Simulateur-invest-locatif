@@ -27,5 +27,6 @@ Tests du lecteur d'annonce : `node tests/lecteur-annonce.test.js`
 Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur le passage dont elle vient. Il faut un serveur : voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md). Tant que `config.js` est vide, le simulateur reste tel quel, sans compte ni serveur.
 
 - `ia.js` : fenêtre d'import et connexion ; `supabase/` : serveur, quotas et contrôle des réponses de l'IA
-- Tests du serveur : `cd supabase/functions/importer-annonce && deno test --allow-env`
+- « Trouver un investissement » (`supabase/functions/trouver-biens`) : recherche via l'API Regroupe Immo, éteinte par défaut et réservée aux comptes de test
+- Tests du serveur : `deno test --allow-env` dans `supabase/functions/importer-annonce` et `supabase/functions/trouver-biens` ; `node tests/catalogue.test.js`
 - Parcours dans un navigateur : `node tests/import-ia.navigateur.js`

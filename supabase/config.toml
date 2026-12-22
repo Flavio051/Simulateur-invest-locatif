@@ -3,3 +3,7 @@ project_id = "bilan-locatif"
 [functions.importer-annonce]
 verify_jwt = true
 import_map = "./functions/importer-annonce/deno.json"
+
+[functions.trouver-biens]
+verify_jwt = true
+import_map = "./functions/trouver-biens/deno.json"

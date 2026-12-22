@@ -8,6 +8,8 @@ const ch = (valeur, citation, x) => Object.assign({ valeur, citation, statut: "e
 const REPONSE = { champs: { prix: ch(215000, "215 000 €"), surface: ch(62, "62 m²"), typeBien: ch("appartement", "Appartement"), ville: ch("Nantes", "Nantes"), cp: ch("44000", "44000"), dpe: ch("E", "DPE E"), pieces: ch(3, "3 pièces"),
   copro: ch(1320, "Charges : 110 € par mois", { note: "Calculé : montant par mois × 12." }), tf: ch(1980, "Taxe foncière : 980 € par an"), etat: ch("renover", "cuisine ancienne", { origine: "photo", statut: "estime", confiance: "moyenne", note: "Estimé d'après les photos : à confirmer en visite." }) },
   manquants: ["loyer"], ecartes: [], observations: [{ element: "Cuisine", constat: "Meubles anciens, <b>plan de travail</b> usé", travaux: "probable" }], annonce: null, reste: 2 };
+const BIEN = i => ({ id: "b" + i, titre: i === 1 ? "T2 <i>centre</i>" : "Appartement " + i, type: "appartement", prix: 120000, prixM2: 3000, surface: 40, pieces: 2, ville: "Reims", dpe: "D", photo: "", sources: ["Site A", "Site B"], depuis: null });
+const FICHE = Object.assign(BIEN(1), { description: "Charges de copropriété : 95 € par mois. Taxe foncière : 980 €.", texte: "T2 centre\nPrix affiché : 120000 €\n\nCharges de copropriété : 95 € par mois. Taxe foncière : 980 €.", photos: [], liens: [{ site: "Site A", url: "https://a.exemple/1" }], retire: false });
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 (async () => {
@@ -17,14 +19,15 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const ouvrir = async (config, o = {}) => {
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), erreurs = [], envois = [];
     p.on("pageerror", e => erreurs.push(e.message));
-    if (config) await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",lienActif:false}` }));
+    if (config) await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",lienActif:false,catalogueActif:${!!o.catalogue}}` }));
     if (process.env.SUPABASE_JS) await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(process.env.SUPABASE_JS) }));
     await ctx.route("https://projet.supabase.co/**", r => {
       const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
       if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
       envois.push({ url: q.url(), corps: q.postDataJSON(), auth: q.headers().authorization });
-      r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify(/functions/.test(q.url()) ? REPONSE : {}) });
+      r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify(/functions/.test(q.url()) ? (/trouver-biens/.test(q.url()) ? (q.postDataJSON().id ? { bien: FICHE } : q.postDataJSON().suite ? { biens: [BIEN(3)], lus: 1, total: null, suite: null } : { biens: [BIEN(1), BIEN(2)], lus: 2, total: 3, plafonne: false, suite: "s2" }) : REPONSE) : {}) });
     });
+    await ctx.route("https://geo.api.gouv.fr/**", r => { envois.push({ url: r.request().url() }); r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: JSON.stringify([{ nom: "Reims", code: "51454", codeDepartement: "51", centre: { type: "Point", coordinates: [4.03, 49.25] } }]) }); });
     return { ctx, p, erreurs, envois };
   };
   const connecte = p => p.evaluate(() => { const b = o => btoa(JSON.stringify(o)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_"), exp = Math.floor(Date.now() / 1000) + 3600;
@@ -34,6 +37,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       const { p, erreurs, envois, ctx } = await ouvrir(false); await p.goto(U);
       await p.click("#btn-imp"); assert.strictEqual(await p.locator("[data-ia-ouvrir]").count(), 0);
       await p.fill("#dialog .im-zone", TEXTE); await p.locator("#dialog .im-zone").blur(); await p.waitForSelector("[data-rv-ok]");
+      assert.strictEqual(await p.locator("[data-tr-ouvrir]:visible").count(), 0, "recherche cachée");
       assert.strictEqual(await p.locator("#dialog .s-ia").count(), 0); assert.strictEqual(await p.locator("#dialog [data-rv-on]:not(:checked)").count(), 0);
       await p.click("[data-rv-ok]"); assert.strictEqual(await p.locator("[data-act=ann-sources]").count(), 0);
       assert.deepStrictEqual(erreurs, []); assert.deepStrictEqual(envois, []); await ctx.close(); console.log("ok  non configuré : simulateur inchangé");
@@ -62,6 +66,23 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await p.click("[data-act=ann-sources]"); assert.match(await p.textContent("#dialog"), /Corrigé par toi \(lu : 215/);
       if (cap) await p.screenshot({ path: `${cap}/${nom}-4-sources.png` });
       assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  import complet, " + nom);
+    }
+    for (const [nom, o] of [["ordinateur", {}], ["telephone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
+      const { p, erreurs, envois, ctx } = await ouvrir(true, Object.assign({ catalogue: true }, o)); await p.goto(U); await connecte(p); await p.reload();
+      if (nom === "ordinateur") await p.click("header [data-tr-ouvrir]"); else { await p.evaluate(() => document.querySelector("#btn-imp").click()); await p.click("#dialog [data-tr-ouvrir]"); }
+      await p.fill("#tr-lieu", "51100"); await p.selectOption("#tr-rayon", "10"); await p.fill("#tr-prixMax", "150 000"); await p.click("[data-tr-form] [type=submit]"); await p.waitForSelector(".tr-b");
+      const e = envois.find(x => /trouver-biens/.test(x.url)).corps; assert.deepStrictEqual(e, { lon: 4.03, lat: 49.25, rayonKm: 10, prixMax: 150000 });
+      assert.strictEqual(await p.locator(".tr-b i").count(), 0, "titre échappé"); assert.match(await p.textContent("#tr-res"), /2 biens sur 3/);
+      if (cap) await p.screenshot({ path: `${cap}/${nom}-5-recherche.png` });
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "pas de débordement");
+      await p.click("[data-tr-suite]"); await p.waitForFunction(() => document.querySelectorAll(".tr-b").length === 3); assert.strictEqual(await p.locator("[data-tr-suite]").count(), 0);
+      await p.click('[data-tr-voir="0"]'); await p.waitForSelector("[data-tr-simuler]"); assert.strictEqual(await p.getAttribute('#dialog a[href^="https://a.exemple"]', "rel"), "noopener noreferrer");
+      if (cap) await p.screenshot({ path: `${cap}/${nom}-6-fiche.png` });
+      await p.click("#dialog [data-tr-ouvrir]"); await p.waitForFunction(() => document.querySelectorAll(".tr-b").length === 3); assert.strictEqual(await p.inputValue("#tr-lieu"), "51100");
+      await p.click('[data-tr-voir="0"]'); await p.click("[data-tr-ia]"); await p.waitForSelector("#ia-texte"); assert.match(await p.inputValue("#ia-texte"), /^https:\/\/a\.exemple\/1\nT2 centre/);
+      await p.evaluate(() => document.querySelector("header [data-tr-ouvrir]").click()); await p.waitForSelector(".tr-b"); await p.click('[data-tr-voir="0"]'); await p.click("[data-tr-simuler]"); await p.waitForSelector("[data-rv-ok]"); await p.click("[data-rv-ok]"); await p.waitForTimeout(500);
+      const s = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); return d.sims[d.cur].s; }); assert.strictEqual(s.prix, 120000); assert.strictEqual(s.copro.v, 1140); assert.strictEqual(s.annonce.url, "https://a.exemple/1");
+      assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  recherche et simulation, " + nom);
     }
   } finally { await nav.close(); srv.close(); }
 })().catch(e => { console.error("ÉCHEC", e); process.exit(1); });

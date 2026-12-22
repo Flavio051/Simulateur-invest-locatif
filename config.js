@@ -3,5 +3,6 @@
 window.BILAN_CONFIG = {
   supabaseUrl: "",
   supabaseClePublique: "", // « publishable key » (sb_publishable_…)
-  lienActif: false         // true seulement si REGROUPE_IMMO_API_KEY est posée côté serveur
+  lienActif: false,        // import par lien : true seulement si REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE sont posées côté serveur
+  catalogueActif: false    // « Trouver un investissement » : mêmes conditions
 };

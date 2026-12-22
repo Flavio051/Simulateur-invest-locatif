@@ -107,7 +107,7 @@ Deno.test("requête envoyée à Claude", async () => {
 function banc(o: Partial<Services> = {}) {
   const j: string[] = [];
   const s: Services = {
-    origines: ["https://site.test"], utilisateur: (t) => Promise.resolve(t === "bon" ? "u1" : null),
+    origines: ["https://site.test"], utilisateur: (t) => Promise.resolve(t === "bon" ? { id: "u1", email: "Test@exemple.fr" } : null), testeurs: ["test@exemple.fr"],
     reserver: () => { j.push("reserver"); return Promise.resolve({ ok: true, id: "a1", reste: 2 }); },
     terminer: (_, st, s) => { j.push(st + (st === "echec" && s ? ":" + s.entree : "")); return Promise.resolve(); },
     extraire: (e) => { j.push("ia:" + e.texte); return Promise.resolve({ brut: { champs: [c("surface", "62", "62 m²")], observations: [] }, modele: "m", entree: 1, sortie: 1 } as Sortie); },
@@ -139,5 +139,6 @@ Deno.test("panne du modèle ou lien inconnu : analyse rendue", async () => {
   const a = banc({ extraire: () => Promise.reject(new Error("x")) }); assert.equal((await a.go({ texte: T })).status, 502); assert.deepEqual(a.j, ["reserver", "echec"]);
   const i = banc({ extraire: () => Promise.reject(new Illisible("refusal", { modele: "m", entree: 10, sortie: 5 })) }); assert.equal((await i.go({ texte: T })).status, 502); assert.deepEqual(i.j, ["reserver", "echec:10"]);
   const e = banc({ reserver: () => Promise.resolve({ ok: false, motif: "essais" }) }), re = await e.go({ texte: T }); assert.equal(re.status, 429); assert.equal((await re.json()).erreur.code, "essais");
+  const f = banc({ lireLien: () => Promise.reject(new Error("jamais appelé")), testeurs: [] }); assert.equal((await f.go({ url: "https://x.fr/1" })).status, 422); assert.deepEqual(f.j, []);
   const b = banc({ lireLien: () => Promise.resolve(null) }); assert.equal((await b.go({ url: "https://x.fr/1" })).status, 404); assert.deepEqual(b.j, ["reserver", "echec"]);
 });

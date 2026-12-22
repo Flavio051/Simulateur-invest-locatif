@@ -25,8 +25,10 @@ supabase login
 supabase link --project-ref TA_REFERENCE
 supabase db push
 supabase secrets set --env-file supabase/.env
-supabase functions deploy importer-annonce
+supabase functions deploy importer-annonce trouver-biens
 ```
+
+Sans ligne de commande : dans Supabase, « Project Settings » puis « Integrations », relie ce dépôt GitHub (« Working directory » : `.`) et active « Deploy to production ». Chaque fusion dans `main` déploie alors la base et les fonctions. Les clés se posent dans « Edge Functions » puis « Secrets ».
 
 `supabase/.env` se crée à partir de `supabase/.env.example`. Git l'ignore : ne l'ajoute jamais au dépôt.
 
@@ -36,7 +38,8 @@ supabase functions deploy importer-annonce
 | `ORIGINES_AUTORISEES` | oui | Sites autorisés à appeler le serveur, séparés par des virgules, sans chemin |
 | `MODELE_IA` | non | Modèle Claude, `claude-opus-5-6` par défaut |
 | `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, échecs compris, 30 par défaut |
-| `REGROUPE_IMMO_API_KEY` | non | Lecture d'une annonce par son lien. Demande un abonnement |
+| `REGROUPE_IMMO_API_KEY` | non | Recherche d'annonces et lecture par lien |
+| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo, séparés par des virgules. Vide : personne |
 
 Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
@@ -44,7 +47,7 @@ Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
 Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publishable_…`). Une clé `sb_secret_…` n'a rien à faire dans ce fichier.
 
-`lienActif` ne passe à `true` que si `REGROUPE_IMMO_API_KEY` est posée.
+`lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
 
 ## 5. Vérifier avant d'ouvrir au public
 
@@ -52,6 +55,14 @@ Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publisha
 - [ ] Une dizaine de vraies annonces : compare chaque chiffre avec la page d'origine.
 - [ ] Le coût réel, dans la table `analyses_ia` (`jetons_entree`, `jetons_sortie`).
 - [ ] Une politique de confidentialité en ligne : e-mail, contenu des annonces, Supabase et Anthropic comme sous-traitants.
+
+## « Trouver un investissement », en test
+
+- L'[essai immédiat](https://regroupe-immo.fr/conditions-api) de Regroupe Immo donne 1 000 annonces différentes pendant 30 jours. Une page de recherche en montre jusqu'à 20. La recherche marche sans clé Anthropic.
+- Le bouton est visible par tous une fois `catalogueActif` à `true`, mais le serveur refuse les comptes absents de `TESTEURS_CATALOGUE`.
+- Le DPE est filtré par notre serveur, page par page : Regroupe Immo n'a pas ce filtre.
+- Leurs conditions demandent d'effacer les données dans les 30 jours après la fin du contrat, simulations importées comprises.
+- N'ouvre pas la recherche au public sans avis juridique : l'éditeur du site répond de l'affichage des annonces.
 
 ## Quotas
 
