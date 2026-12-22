@@ -5,13 +5,14 @@ const { chromium } = require("playwright");
 const racine = path.join(__dirname, ".."), cap = process.env.CAPTURES;
 const TEXTE = "Appartement 3 pièces 62 m² - Nantes (44000)\n215 000 €\nCharges : 110 € par mois. Taxe foncière : 980 € par an. DPE E. Cuisine à revoir.";
 const ch = (valeur, citation, x) => Object.assign({ valeur, citation, statut: "extrait", confiance: "haute", origine: "texte" }, x);
-const REPONSE = { champs: { prix: ch(215000, "215 000 €"), surface: ch(62, "62 m²"), typeBien: ch("appartement", "Appartement"), ville: ch("Nantes", "Nantes"), cp: ch("44000", "44000"), dpe: ch("E", "DPE E"), pieces: ch(3, "3 pièces"),
+const REPONSE = { champs: { prix: ch(215000, "215 000 €"), surface: ch(62, "62 m²"), typeBien: ch("appartement", "Appartement"), ville: ch("Nantes", "Nantes"), cp: ch("44000", "44000"), dpe: ch("E", "DPE E"), pieces: ch(3, "3 pièces"), etage: ch(2, "2e", { confiance: "faible", note: "Vérifie l'étage." }), adresse: ch("12 rue <i>Kervégan</i>", "12 rue Kervégan"), annee: ch(1962, "1962"),
   copro: ch(1320, "Charges : 110 € par mois", { note: "Calculé : montant par mois × 12." }), tf: ch(1980, "Taxe foncière : 980 € par an"), etat: ch("renover", "cuisine ancienne", { origine: "photo", statut: "estime", confiance: "moyenne", note: "Estimé d'après les photos : à confirmer en visite." }) },
-  manquants: ["loyer"], ecartes: [], observations: [{ element: "Cuisine", constat: "Meubles anciens, <b>plan de travail</b> usé", travaux: "probable" }], annonce: null, reste: 2 };
+  manquants: ["loyer"], ecartes: [], observationsRetirees: 1, observations: [{ element: "Cuisine", constat: "Meubles anciens, <b>plan de travail</b> usé", travaux: "probable", photo: 1, prudence: false }, { element: "Tableau électrique", constat: "Modèle ancien visible", travaux: "possible", photo: 2, prudence: true }], annonce: null, reste: 2 };
 const BIEN = i => ({ id: "b" + i, titre: i === 1 ? "T2 <i>centre</i>" : "Appartement " + i, type: "appartement", prix: 120000, prixM2: 3000, surface: 40, pieces: 2, ville: "Reims", dpe: "D", photo: "", sources: ["Site A", "Site B"], depuis: null });
 const FICHE = Object.assign(BIEN(1), { description: "Charges de copropriété : 95 € par mois. Taxe foncière : 980 €.", texte: "T2 centre\nPrix affiché : 120000 €\n\nCharges de copropriété : 95 € par mois. Taxe foncière : 980 €.", photos: [], liens: [{ site: "Site A", url: "https://a.exemple/1" }], retire: false });
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
+const IMG = (() => { const { deflateSync, crc32 } = require("zlib"), W = 320, H = 240, bloc = (t, d) => { const x = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(d.length); c.writeUInt32BE(crc32(x) >>> 0); return Buffer.concat([n, x, c]); }, e = Buffer.alloc(13); e.writeUInt32BE(W); e.writeUInt32BE(H, 4); e[8] = 8; e[9] = 2;
+  const px = Buffer.alloc((W * 3 + 1) * H, 170); for (let y = 0; y < H; y++) px[y * (W * 3 + 1)] = 0; return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), bloc("IHDR", e), bloc("IDAT", deflateSync(px)), bloc("IEND", Buffer.alloc(0))]); })();
 (async () => {
   const srv = http.createServer((q, r) => { const f = path.join(racine, q.url.split(/[?#]/)[0] === "/" ? "index.html" : q.url.split(/[?#]/)[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" }); r.end(fs.readFileSync(f)); });
   await new Promise(ok => srv.listen(0, ok)); const U = `http://localhost:${srv.address().port}/`;
@@ -63,19 +64,25 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       const { p, erreurs, envois, ctx } = await ouvrir(true, o); await p.goto(U); await connecte(p); await p.reload();
       await p.evaluate(() => document.querySelector("[data-act=ann-favori]").click()); await p.click("#dialog [data-ia-ouvrir]"); await p.waitForSelector("#ia-texte");
       await p.fill("#ia-texte", "https://www.leboncoin.fr/ad/ventes_immobilieres/1"); await p.click("[data-ia-go]"); assert.match(await p.textContent(".ia-msg"), /Un lien ne suffit pas/);
-      await p.fill("#ia-texte", TEXTE); await p.setInputFiles("#ia-fich", { name: "cuisine.png", mimeType: "image/png", buffer: PNG }); await p.waitForSelector("#ia-liste li");
+      await p.fill("#ia-texte", TEXTE); await p.setInputFiles("#ia-fich", [{ name: "cuisine.png", mimeType: "image/png", buffer: IMG }, { name: "tableau.png", mimeType: "image/png", buffer: IMG }, { name: "annonce.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }]); await p.waitForFunction(() => document.querySelectorAll("#ia-liste li").length === 3); assert.strictEqual(await p.locator("#ia-liste img").count(), 2);
       if (cap) await p.screenshot({ path: `${cap}/${nom}-1-import.png` });
       await p.click("[data-ia-go]"); await p.waitForSelector("[data-rv-ok]");
       const e = envois.find(x => /importer-annonce/.test(x.url)); assert.deepStrictEqual(Object.keys(e.corps).sort(), ["pdf", "photos", "texte", "url"]); assert.strictEqual(e.corps.texte, TEXTE); assert.strictEqual(e.corps.photos[0].type, "image/jpeg"); assert.match(e.auth, /^Bearer .+/);
       const coche = k => p.isChecked(`[data-rv-on="${k}"]`);
       assert.ok(await coche("prix")); assert.ok(await coche("copro")); assert.ok(!(await coche("etat")), "estimé : pas coché"); assert.ok(!(await coche("tf")), "désaccord avec la lecture classique : pas coché");
       assert.strictEqual(await p.locator("#dialog .list b b").count(), 0, "texte de l'IA échappé");
+      // Photos numérotées, remarques prudentes, autres informations et données manquantes
+      assert.strictEqual(await p.locator(".rv-ph figure img").count(), 2); const D = await p.textContent("#dialog"); assert.match(D, /Tableau électrique \(photo 2\).*professionnel/); assert.match(D, /Une remarque de l'IA a été retirée/); assert.match(D, /Rien n'a été inventé/);
+      assert.ok(await p.isChecked('[data-ri-on="pieces"]')); assert.ok(!(await p.isChecked('[data-ri-on="etage"]')), "étage peu sûr : pas coché"); assert.strictEqual(await p.inputValue('[data-ri="adresse"]'), "12 rue <i>Kervégan</i>"); assert.deepStrictEqual(await p.locator("[data-rm]").evaluateAll(L => L.map(x => x.dataset.rm)), ["loyer"]);
+      assert.ok(await p.evaluate(() => { const d = document.querySelector("#dialog"); return d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), "pas de débordement");
+      await p.fill('[data-ri="annee"]', "1965"); await p.uncheck('[data-ri-on="adresse"]'); await p.fill('[data-rm="loyer"]', "850");
       if (cap) { await p.screenshot({ path: `${cap}/${nom}-2-verification.png` }); await p.locator("#dialog [data-rv-ok]").scrollIntoViewIfNeeded(); await p.screenshot({ path: `${cap}/${nom}-3-verification-bas.png` }); }
       await p.fill('[data-rv="prix"]', "210 000"); await p.click("[data-rv-ok]");
       await p.waitForTimeout(500); await p.reload(); await p.waitForSelector("[data-act=ann-sources]");
       const s = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("bilan-locatif-v1")); return d.sims[d.cur].s; });
       assert.strictEqual(s.prix, 210000); assert.strictEqual(s.surface, 62); assert.strictEqual(s.copro.v, 1320); assert.strictEqual(s.tf.v, null); assert.strictEqual(s.annonce.infos.pieces, 3);
-      await p.click("[data-act=ann-sources]"); assert.match(await p.textContent("#dialog"), /Corrigé par toi \(lu : 215/);
+      assert.strictEqual(s.loyer, 850); assert.strictEqual(s.annonce.infos.annee, 1965, "corrigée"); assert.strictEqual(s.annonce.infos.etage, undefined); assert.strictEqual(s.annonce.infos.adresse, undefined, "décochée"); assert.strictEqual(s.annonce.observations.length, 2); assert.ok(!JSON.stringify(s).includes("base64"), "photos jamais enregistrées");
+      await p.click("[data-act=ann-sources]"); assert.match(await p.textContent("#dialog"), /Corrigé par toi \(lu : 215/); assert.match(await p.textContent("#dialog"), /ajouté par toi.*Vu sur tes photos, à contrôler en visite.*Cuisine/s);
       if (cap) await p.screenshot({ path: `${cap}/${nom}-4-sources.png` });
       assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  import complet, " + nom);
     }
