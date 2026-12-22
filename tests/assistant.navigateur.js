@@ -1,0 +1,81 @@
+// L'assistant dans un vrai navigateur, avec le vrai déroulé du serveur, une base en mémoire et une IA écrite d'avance.
+// SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js ; DENO=chemin/vers/deno s'il n'est pas installé ; CAPTURES=dossier enregistre les écrans.
+const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http"), { spawn } = require("child_process");
+const { chromium } = require("playwright");
+const { SUPABASE_JS, DENO = "deno", CAPTURES: cap } = process.env, racine = path.join(__dirname, "..");
+if (!SUPABASE_JS) { console.error("SUPABASE_JS est nécessaire."); process.exit(1); }
+const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+(async () => {
+  const deno = spawn(DENO, ["run", "--allow-net", "--allow-env", "--config", "supabase/functions/assistant/deno.json", "tests/assistant-serveur.ts"], { cwd: racine, stdio: ["ignore", "pipe", "inherit"] });
+  const port = await new Promise((ok, ko) => { deno.stdout.on("data", d => { const m = String(d).match(/PORT (\d+)/); if (m) ok(m[1]); }); deno.on("error", ko); deno.on("exit", c => ko(new Error("serveur arrêté : " + c))); });
+  const srv = http.createServer((q, r) => { const f = path.join(racine, q.url.split(/[?#]/)[0] === "/" ? "index.html" : q.url.split(/[?#]/)[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" }); r.end(fs.readFileSync(f)); });
+  await new Promise(ok => srv.listen(0, ok)); const U = `http://localhost:${srv.address().port}/`, nav = await chromium.launch();
+  const appareil = async (monde, o = {}) => {
+    const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, mode: o.mode || "", erreurs: [], appels: [] };
+    p.on("pageerror", e => A.erreurs.push(e.message));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:true,assistantActif:${!o.sans}}` }));
+    await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
+    await ctx.route("https://projet.supabase.co/**", async r => {
+      const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, u = new URL(q.url());
+      if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+      A.appels.push({ u: u.pathname, corps: q.postDataJSON() });
+      if (A.mode === "coupe") return r.abort();
+      if (u.pathname.startsWith("/rest/")) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify([{ id: 1, table: u.pathname.split("/").pop() }]) });
+      if (!/functions\/v1\/assistant/.test(u.pathname)) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
+      const x = await fetch(`http://localhost:${port}/?monde=${monde}&mode=${A.mode}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer a", Origin: "https://site.fr" }, body: q.postData() });
+      await r.fulfill({ status: x.status, headers: h, contentType: "application/json", body: await x.text() }).catch(() => {});
+    });
+    Object.assign(A, {
+      compte: async () => { await p.evaluate(() => { const b = o => btoa(JSON.stringify(o)).replace(/=/g, ""), exp = Math.floor(Date.now() / 1000) + 3600; localStorage.setItem("sb-projet-auth-token", JSON.stringify({ access_token: b({ alg: "HS256", typ: "JWT" }) + "." + b({ sub: "u1", exp }) + ".c2ln", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user: { id: "u1", email: "a@exemple.fr" } })); }); await p.reload(); },
+      ouvrir: async () => { await p.click(".as-bulle"); await p.waitForSelector(".as"); },
+      dire: async t => { const n = await p.locator(".as-m:not(.moi)").count(); await p.fill("#as-texte", t); await p.click("[data-as-form] button"); await p.waitForSelector(".as-attend"); await p.waitForSelector(".as-attend", { state: "detached" }); assert.ok(await p.locator(".as-m:not(.moi)").count() > n); },
+      photo: async n => { if (cap) await p.screenshot({ path: `${cap}/assistant-${n}.png` }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "débordement : " + n); },
+      critere: k => p.locator(`.as-l:has([data-as-modifier="${k}"])`),
+      fin: async () => { assert.deepStrictEqual(A.erreurs, []); await ctx.close(); }
+    });
+    await p.goto(U); if (!o.anonyme) await A.compte(); return A;
+  };
+  try {
+    { // Désactivé : aucune trace. Sans compte : l'e-mail d'abord, rien n'est envoyé
+      const Z = await appareil("z", { sans: true, anonyme: true }); assert.strictEqual(await Z.p.locator("[data-as-ouvrir]").count(), 0); await Z.fin();
+      const A = await appareil("z", { anonyme: true }); await A.p.click(".as-bulle"); await A.p.waitForSelector("#ia-mail"); assert.ok(!A.appels.some(x => /assistant/.test(x.u))); await A.fin(); console.log("ok  désactivé, puis sans compte");
+    }
+    { // Conversation complète sur ordinateur
+      const A = await appareil("un"), { p } = A; await A.photo("ordi-accueil-site"); await A.ouvrir(); assert.match(await p.textContent(".as-fil"), /intelligence artificielle/); await A.photo("ordi-1");
+      await p.click("[data-as-choix='Je veux acheter pour y habiter']"); await p.waitForFunction(() => /quel secteur/.test(document.querySelector(".as-fil").textContent)); assert.strictEqual(await p.inputValue("#as-parcours"), "residence");
+      await p.fill("#as-texte", "Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await p.press("#as-texte", "Enter"); await p.waitForSelector(".as-attend"); assert.ok(await p.isDisabled("[data-as-form] button")); await p.waitForSelector("[data-as-choix='Oui, 3 chambres']");
+      assert.match(await A.critere("budget_max").textContent(), /250\s000 €/); assert.match(await A.critere("zones").textContent(), /indispensable.*Reims, Tinqueux/);
+      await p.click("[data-as-choix='Oui, 3 chambres']"); await p.waitForFunction(() => /jardin/.test(document.querySelector(".as-fil").textContent)); assert.match(await p.textContent(".as-fil"), /<b>jardin<\/b>/, "le texte de l'IA n'est jamais du HTML");
+      assert.match(await A.critere("pieces_min").textContent(), /à confirmer/); await A.photo("ordi-2");
+      await p.click("[data-as-confirmer=pieces_min]"); await p.waitForSelector("[data-as-confirmer=pieces_min]", { state: "detached" }); assert.match(await p.textContent("[data-as-bilan]"), /L'essentiel est là\. Tout/);
+      // Retour plus tard : tout est là
+      await p.keyboard.press("Escape"); await p.reload(); await A.ouvrir(); assert.strictEqual(await p.locator(".as-m.moi").count(), 3); assert.match(await A.critere("zones").textContent(), /Reims/); console.log("ok  conversation, confirmation et reprise");
+      // Correction à la main, y compris pendant une réponse
+      await p.click("[data-as-modifier=budget_max]"); await p.fill("#as-v", "beaucoup"); await p.click("[data-as-edit] [type=submit]"); await p.waitForSelector("[data-as-edit] .msg:visible"); await A.photo("ordi-saisie"); await p.fill("#as-v", "230 000"); await p.click("[data-as-edit] [type=submit]"); await p.waitForSelector("[data-as-edit]", { state: "detached" }); assert.match(await A.critere("budget_max").textContent(), /230\s000/);
+      await p.click("[data-as-modifier=budget_min]"); await p.fill("#as-v", "300000"); await A.dire("Autre chose"); assert.strictEqual(await p.inputValue("#as-v"), "300000", "saisie gardée"); await p.click("[data-as-edit] [type=submit]"); await p.waitForSelector(".as-al"); assert.match(await p.textContent(".as-al"), /dépasse le budget maximum/);
+      await p.click("[data-as-modifier=budget_min]"); await p.click("[data-as-retirer=budget_min]"); await p.waitForSelector(".as-al", { state: "detached" }); console.log("ok  corrections à la main");
+      await A.dire("finalement un duplex"); assert.match(await p.textContent(".as-fil .as-al"), /Non modifié.*type de bien/); assert.match(await A.critere("type_bien").textContent(), /Maison/);
+      // Pannes : le message n'est pas perdu
+      A.mode = "panne"; await A.dire("Avec un garage"); A.mode = ""; await A.photo("ordi-panne"); await p.click("[data-as-renvoi]"); await p.waitForFunction(() => !document.querySelector(".as-m.err") && !document.querySelector(".as-attend")); assert.strictEqual(await p.locator(".as-m.moi:has-text('Avec un garage')").count(), 1);
+      A.mode = "quota"; await A.dire("Et une cave"); assert.match(await p.textContent(".as-m.err"), /limite de messages/); assert.strictEqual(await p.inputValue("#as-texte"), "Et une cave"); A.mode = "coupe"; await p.click("[data-as-form] button"); await p.waitForFunction(() => /réseau/.test((document.querySelector(".as-m.err") || {}).textContent)); A.mode = ""; console.log("ok  pannes, quota et coupure");
+      // Fenêtre fermée pendant la réponse
+      await p.fill("#as-texte", "Une cave aussi"); await p.click("[data-as-form] button"); await p.keyboard.press("Escape"); await p.waitForTimeout(700); await A.ouvrir(); assert.strictEqual(await p.locator(".as-m.moi:has-text('Une cave aussi')").count(), 1);
+      // Données : télécharger, second projet, effacer, supprimer
+      await p.click(".as-resume summary"); const [d] = await Promise.all([p.waitForEvent("download"), p.click("[data-as-telecharger]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); for (const t of ["projets", "messages", "criteres_historique", "echanges_ia"]) assert.strictEqual(j[t][0].table, t);
+      await p.click("[data-as-effacer]"); await p.click("button:has-text('Oui, supprimer')"); await p.waitForFunction(() => !document.querySelector(".as-m.moi")); assert.match(await A.critere("zones").textContent(), /Reims/);
+      await p.click("[data-as-nouveau]"); await p.waitForSelector("#as-projet"); assert.strictEqual(await p.locator(".as-l").count(), 0); await p.selectOption("#as-projet", "p1"); await p.waitForSelector("[data-as-modifier=zones].lnk"); if (!await p.locator(".as-resume details[open]").count()) await p.click(".as-resume summary");
+      await p.click("[data-as-supprimer]"); await p.click("button:has-text('Oui, supprimer')"); await p.waitForFunction(() => document.querySelector(".as") && !document.querySelector(".as-l")); assert.strictEqual(await p.locator("#as-projet").count(), 0); await A.fin(); console.log("ok  données et projets");
+    }
+    { // Téléphone : conversation et résumé en deux onglets, menu
+      const A = await appareil("deux", TEL), { p } = A; await A.photo("tel-accueil-site"); await p.click("#m-menu"); await p.click(".mlist [data-as-ouvrir]"); await p.waitForSelector(".as"); await A.photo("tel-1");
+      await p.tap("[data-as-choix='Je veux acheter pour y habiter']"); await p.waitForFunction(() => /quel secteur/.test(document.querySelector(".as-fil").textContent)); await A.dire("Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await A.photo("tel-2");
+      assert.ok(!await p.isVisible(".as-resume")); await p.tap("[data-as-onglet=resume]"); assert.ok(await p.isVisible(".as-resume")); assert.ok(!await p.isVisible(".as-conv")); await A.photo("tel-resume");
+      await p.selectOption("#as-parcours", "locatif"); await p.waitForSelector("[data-as-modifier=rendement_min]"); assert.strictEqual(await p.locator("[data-as-modifier=foyer]").count(), 0); await A.fin(); console.log("ok  téléphone");
+    }
+    { // Clé de l'IA absente : le résumé se remplit à la main. Compte hors test : refus clair. Thème sombre
+      const A = await appareil("trois", Object.assign({ mode: "sans-ia", colorScheme: "dark" }, TEL)), { p } = A; await A.ouvrir(); assert.strictEqual(await p.locator("#as-texte").count(), 0); await A.photo("tel-sans-ia"); await p.tap("[data-as-main]"); await p.selectOption("#as-parcours", "locatif"); await p.tap("[data-as-modifier=rendement_min]"); await p.fill("#as-v", "7,5"); await A.photo("tel-saisie"); await p.tap("[data-as-edit] [type=submit]"); await p.waitForSelector("[data-as-edit]", { state: "detached" }); assert.match(await A.critere("rendement_min").textContent(), /7,5 %/); await A.fin();
+      const X = await appareil("quatre", { mode: "refuse" }); await X.p.click(".as-bulle"); await X.p.waitForFunction(() => /phase de test/.test(document.querySelector("#dialog").textContent)); await X.fin(); console.log("ok  sans IA, et compte hors test");
+    }
+  } finally { await nav.close(); srv.close(); deno.removeAllListeners("exit"); deno.kill(); }
+})().catch(e => { console.error(e); process.exit(1); });

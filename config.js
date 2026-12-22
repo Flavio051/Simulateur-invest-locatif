@@ -12,6 +12,7 @@
     importActif: false,   // import avec l'IA : true une fois importer-annonce déployée et ANTHROPIC_API_KEY posée
     lienActif: false,     // import par lien : demande en plus REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE
     catalogueActif: true, // « Trouver un investissement »
-    cloudActif: true      // « Sauvegarde en ligne » : demande la table sauvegardes
+    cloudActif: true,     // « Sauvegarde en ligne » : demande la table sauvegardes
+    assistantActif: true  // « Assistant immobilier » : demande les tables et la fonction assistant ; sans ANTHROPIC_API_KEY, seul le résumé à la main marche
   };
 })();

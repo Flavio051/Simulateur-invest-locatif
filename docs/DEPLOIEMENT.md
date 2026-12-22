@@ -25,7 +25,7 @@ supabase login
 supabase link --project-ref TA_REFERENCE
 supabase db push
 supabase secrets set --env-file supabase/.env
-supabase functions deploy importer-annonce trouver-biens
+supabase functions deploy importer-annonce trouver-biens assistant
 ```
 
 Sans ligne de commande : dans Supabase, « Project Settings » puis « Integrations », relie ce dépôt GitHub (« Working directory » : `.`) et active « Deploy to production ». Chaque fusion dans `main` déploie alors la base et les fonctions. Les clés se posent dans « Edge Functions » puis « Secrets ».
@@ -38,8 +38,10 @@ Sans ligne de commande : dans Supabase, « Project Settings » puis « Integrati
 | `ORIGINES_AUTORISEES` | oui | Sites autorisés à appeler le serveur, séparés par des virgules, sans chemin |
 | `MODELE_IA` | non | Modèle Claude, `claude-opus-5-6` par défaut |
 | `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, échecs compris, 30 par défaut |
+| `MODELE_ASSISTANT` | non | Modèle de l'assistant, `claude-opus-5-6` par défaut |
+| `MESSAGES_COMPTE_JOUR`, `MESSAGES_TOTAL_JOUR` | non | Messages à l'assistant sur 24 heures, par compte (60) et au total (200), échecs compris |
 | `REGROUPE_IMMO_API_KEY` | non | Recherche d'annonces et lecture par lien |
-| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo, séparés par des virgules. Vide : personne |
+| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo et l'assistant, séparés par des virgules. Vide : personne |
 
 Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
@@ -85,6 +87,27 @@ node tests/cloud.test.js
 POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/supabase.js node tests/cloud.navigateur.js
 ```
 
+## « Assistant immobilier », en test
+
+- Il demande les tables de `supabase/migrations/20261222180000_assistant.sql`, la fonction `assistant` et `assistantActif: true` dans `config.js`. Sans `ANTHROPIC_API_KEY`, le résumé du projet se remplit quand même à la main.
+- Installe le serveur avant de mettre le site en ligne : sinon le bouton ouvre un message d'erreur.
+- Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
+- L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
+- Partent chez Anthropic : le résumé du projet et les 40 derniers messages. Jamais les simulations, les profils emprunteurs ni l'e-mail.
+- La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
+- Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
+- Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
+
+### Tests
+
+```sh
+(cd supabase/functions/assistant && deno test --allow-env)
+node tests/moteur.test.js
+SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
+# Base PostgreSQL locale vide, jamais Supabase
+psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f tests/assistant.sql
+```
+
 ## Quotas
 
 Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être facturée par Anthropic : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
@@ -96,4 +119,4 @@ on conflict (user_id) do update set formule = excluded.formule, fin = excluded.f
 
 ## Revenir en arrière
 
-Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles, et celles de la sauvegarde en ligne restent sur chaque appareil. Pour couper seulement la sauvegarde : `cloudActif: false`.
+Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles, et celles de la sauvegarde en ligne restent sur chaque appareil. Pour couper seulement la sauvegarde : `cloudActif: false`. Seulement l'assistant : `assistantActif: false`.

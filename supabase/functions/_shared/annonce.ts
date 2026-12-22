@@ -1,5 +1,6 @@
 // Règles de l'import d'annonce par l'IA : ce qu'on demande au modèle, et ce qu'on accepte de sa réponse.
 // Module pur (ni réseau, ni Deno) : testé par tests/import-ia.test.js.
+import { nombresDans } from "./nombres.ts";
 
 export type Statut = "extrait" | "estime";
 export type Confiance = "haute" | "moyenne" | "faible";
@@ -81,16 +82,6 @@ observations : seulement s'il y a des photos. Décris ce qui se voit (sols, murs
 
 const plat = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`´]/g, "'").replace(/[«»"“”]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
-export function nombresDans(t: string): number[] {
-  const out: number[] = [];
-  for (const m of t.replace(/[\u00a0\u202f\u2009]/g, " ").matchAll(/\d{1,3}(?:[ .]\d{3})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?/g)) {
-    let s = m[0].replace(/ /g, "");
-    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, "");
-    const n = parseFloat(s.replace(",", "."));
-    out.push(/^ ?k(?:€|\b)/i.test(t.slice(m.index + m[0].length)) ? n * 1000 : n);
-  }
-  return out;
-}
 // Un montant peut être arrondi à l'euro, une petite valeur (surface, pièces) doit être exacte
 const proche = (a: number, b: number) => Math.abs(a - b) <= (Math.abs(b) >= 1000 ? 0.5 : 0.011);
 

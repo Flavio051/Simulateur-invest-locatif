@@ -1,0 +1,3651 @@
+{
+ "exemple": {
+  "coutTotal": 108854,
+  "emprunt": 108854,
+  "mensualite": 647.393191,
+  "totInterets": 39989.125816,
+  "cashflows": [
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   -47.318291,
+   7721.4,
+   7721.4,
+   7721.4,
+   7721.4,
+   7721.4
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 134391.637934,
+   "frais": 0,
+   "crd": 63314.838794,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 134391.637934,
+    "prixAcq": 123854,
+    "fraisPV": 8854,
+    "travPV": 15000,
+    "amortReint": 0,
+    "pvBrute": 10538,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 3161.4,
+    "aPS": 869.385,
+    "bIR": 7376.6,
+    "bPS": 9668.615,
+    "ir": 1401.554,
+    "ps": 1663.00178,
+    "surtaxe": 0,
+    "impot": 3064.55578,
+    "nette": 7473.44422,
+    "lignes": [
+     [
+      "Prix d'achat",
+      100000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      134391.637934,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      8854,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      15000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      10538,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      3161.4,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      7376.6,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1401.554,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      869.385,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      9668.615,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      1663.00178,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 68012.243361,
+   "flux": [
+    0,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    -47.318291,
+    67964.92507
+   ],
+   "enrichissement": 67539.060453,
+   "van": 61122.430732,
+   "tri": 1.086311,
+   "investi": 473.182908,
+   "multiple": 143.733517,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 175.339118,
+    "capitalise": 0,
+    "capital": 444.840573,
+    "assurance": 27.2135,
+    "mensualite": 620.179691,
+    "crd": 63314.838794
+   }
+  },
+  "empreinte": "940f61094139acc5"
+ },
+ "base": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -6658.492184,
+   -6623.194184,
+   -6587.962364,
+   -6552.805769,
+   -6517.733702,
+   -6482.75573,
+   -6447.881691,
+   -6413.121698,
+   -6378.486148,
+   -6343.985725,
+   -6309.63141,
+   -6275.434488,
+   -6241.406549,
+   -6207.559505,
+   -6173.905585,
+   -6140.457355,
+   -6107.227716,
+   -6074.229914,
+   -6041.477551,
+   -6008.984589,
+   -5976.765362,
+   -5944.834579,
+   -5913.207338,
+   -5881.899132,
+   -5850.925856
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -6658.492184,
+    -6623.194184,
+    -6587.962364,
+    -6552.805769,
+    -6517.733702,
+    -6482.75573,
+    -6447.881691,
+    -6413.121698,
+    -6378.486148,
+    94191.323327
+   ],
+   "enrichissement": 15528.889856,
+   "van": 9416.570741,
+   "tri": 0.028407,
+   "investi": 85006.419196,
+   "multiple": 1.182679,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "522123480429bfe0"
+ },
+ "regime microbic": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -6658.492184,
+   -6623.194184,
+   -6587.962364,
+   -6552.805769,
+   -6517.733702,
+   -6482.75573,
+   -6447.881691,
+   -6413.121698,
+   -6378.486148,
+   -6343.985725,
+   -6309.63141,
+   -6275.434488,
+   -6241.406549,
+   -6207.559505,
+   -6173.905585,
+   -6140.457355,
+   -6107.227716,
+   -6074.229914,
+   -6041.477551,
+   -6008.984589,
+   -5976.765362,
+   -5944.834579,
+   -5913.207338,
+   -5881.899132,
+   -5850.925856
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -6658.492184,
+    -6623.194184,
+    -6587.962364,
+    -6552.805769,
+    -6517.733702,
+    -6482.75573,
+    -6447.881691,
+    -6413.121698,
+    -6378.486148,
+    94191.323327
+   ],
+   "enrichissement": 15528.889856,
+   "van": 9416.570741,
+   "tri": 0.028407,
+   "investi": 85006.419196,
+   "multiple": 1.182679,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "522123480429bfe0"
+ },
+ "regime lmnpReel": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -4034.092184,
+   -3971.092184,
+   -3907.852184,
+   -3844.377584,
+   -3780.673994,
+   -3716.747239,
+   -3652.603365,
+   -3588.248644,
+   -3523.68958,
+   -3458.932911,
+   -3393.985624,
+   -3328.854949,
+   -3263.548376,
+   -3198.073653,
+   -3132.438797,
+   -3066.652099,
+   -3000.722131,
+   -2934.657751,
+   -2868.468115,
+   -2802.162676,
+   -2735.751199,
+   -2669.243763,
+   -2602.650773,
+   -2535.982962,
+   -2469.251405
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 206751.430641,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 21004.409359,
+    "pvBrute": 35154,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 10546.2,
+    "aPS": 2900.205,
+    "bIR": 24607.8,
+    "bPS": 32253.795,
+    "ir": 4675.482,
+    "ps": 5547.65274,
+    "surtaxe": 0,
+    "impot": 10223.13474,
+    "nette": 24930.86526,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Amortissements réintégrés",
+      -21004.409359,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      35154,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      10546.2,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      24607.8,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      4675.482,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      2900.205,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      32253.795,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      5547.65274,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 94426.845002,
+   "flux": [
+    -20000,
+    -4034.092184,
+    -3971.092184,
+    -3907.852184,
+    -3844.377584,
+    -3780.673994,
+    -3716.747239,
+    -3652.603365,
+    -3588.248644,
+    -3523.68958,
+    90967.91209
+   ],
+   "enrichissement": 36948.535132,
+   "van": 29936.861484,
+   "tri": 0.074457,
+   "investi": 57478.30987,
+   "multiple": 1.642826,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "ac1ffd1f1475e8c4"
+ },
+ "regime microFoncier": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -7404.172184,
+   -7374.872984,
+   -7345.670792,
+   -7316.574378,
+   -7287.592756,
+   -7258.735189,
+   -7230.011195,
+   -7201.430552,
+   -7173.003306,
+   -7144.739775,
+   -7116.650556,
+   -7088.746531,
+   -7061.038874,
+   -7033.539055,
+   -7006.258853,
+   -6979.210356,
+   -6952.40597,
+   -6925.858429,
+   -6899.5808,
+   -6873.586488,
+   -6847.889248,
+   -6822.503193,
+   -6797.442797,
+   -6772.722907,
+   -6748.35875
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -7404.172184,
+    -7374.872984,
+    -7345.670792,
+    -7316.574378,
+    -7287.592756,
+    -7258.735189,
+    -7230.011195,
+    -7201.430552,
+    -7173.003306,
+    93390.569276
+   ],
+   "enrichissement": 7798.505941,
+   "van": 2099.645588,
+   "tri": 0.014038,
+   "investi": 92736.80311,
+   "multiple": 1.084093,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "b13819a5be2c1fa9"
+ },
+ "regime reelFoncier": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -824.092184,
+   -4441.226688,
+   -4621.57716,
+   -4676.736761,
+   -4734.837806,
+   -4795.989131,
+   -4860.303336,
+   -4927.896922,
+   -4998.890421,
+   -5073.408532,
+   -5151.58027,
+   -5233.539106,
+   -5319.423124,
+   -5409.37518,
+   -5503.543061,
+   -5602.079658,
+   -5705.143138,
+   -5812.897127,
+   -5925.510895,
+   -6043.159551,
+   -6166.02424,
+   -6294.292353,
+   -6428.157739,
+   -6567.820928,
+   -6713.489357
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -824.092184,
+    -4441.226688,
+    -4621.57716,
+    -4676.736761,
+    -4734.837806,
+    -4795.989131,
+    -4860.303336,
+    -4927.896922,
+    -4998.890421,
+    95461.900519
+   ],
+   "enrichissement": 36580.350112,
+   "van": 29592.972207,
+   "tri": 0.074283,
+   "investi": 63954.95894,
+   "multiple": 1.571971,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "04ad06ef6a900bfe"
+ },
+ "regime jeanbrun": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -2960.31901,
+   -2968.879661,
+   -2979.09094,
+   -2991.019434,
+   -3004.734044,
+   -3020.306068,
+   -3037.809279,
+   -3057.320007,
+   -3078.917233,
+   -3102.682671,
+   -3128.700865,
+   -3157.059286,
+   -3187.848428,
+   -3234.39918,
+   -3328.567061,
+   -3427.103658,
+   -3530.167138,
+   -3637.921127,
+   -3750.534895,
+   -3868.183551,
+   -3991.04824,
+   -4119.316353,
+   -4253.181739,
+   -4392.844928,
+   -4538.513357
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 181675.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 46080,
+    "pvBrute": 60229,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 18068.7,
+    "aPS": 4968.8925,
+    "bIR": 42160.3,
+    "bPS": 55260.1075,
+    "ir": 8010.457,
+    "ps": 9504.73849,
+    "surtaxe": 0,
+    "impot": 17515.19549,
+    "nette": 42713.80451,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Amortissements réintégrés",
+      -46080,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      60229,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      18068.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      42160.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      8010.457,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      4968.8925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      55260.1075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      9504.73849,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 87134.784252,
+   "flux": [
+    -20000,
+    -2960.31901,
+    -2968.879661,
+    -2979.09094,
+    -2991.019434,
+    -3004.734044,
+    -3020.306068,
+    -3037.809279,
+    -3057.320007,
+    -3078.917233,
+    84032.101581
+   ],
+   "enrichissement": 36933.705905,
+   "van": 30289.841992,
+   "tri": 0.080572,
+   "investi": 50201.078347,
+   "multiple": 1.735715,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "5ce11f4969290d26"
+ },
+ "regime sciIs": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -4034.092184,
+   -3971.092184,
+   -3907.852184,
+   -3844.377584,
+   -3780.673994,
+   -3716.747239,
+   -3652.603365,
+   -3588.248644,
+   -3523.68958,
+   -3458.932911,
+   -3393.985624,
+   -3328.854949,
+   -3263.548376,
+   -3198.073653,
+   -3132.438797,
+   -3066.652099,
+   -3000.722131,
+   -2934.657751,
+   -2868.468115,
+   -2802.162676,
+   -2735.751199,
+   -2669.243763,
+   -2602.650773,
+   -2535.982962,
+   -2469.251405
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": true,
+    "prixCession": 241904.948282,
+    "vnc": 147875.018667,
+    "pvBrute": 94029.929615,
+    "amortReint": 64880.821333,
+    "impot": 7542.917468,
+    "lignes": [
+     [
+      "Prix de cession (net de frais)",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Valeur nette comptable",
+      147875.018667,
+      "eur"
+     ],
+     [
+      "dont amortissements cumulés",
+      64880.821333,
+      "eur"
+     ],
+     [
+      "Plus-value professionnelle",
+      94029.929615,
+      "eur",
+      true
+     ],
+     [
+      "Impôt sur les sociétés dû sur la plus-value",
+      7542.917468,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 97107.062274,
+   "flux": [
+    -20000,
+    -4034.092184,
+    -3971.092184,
+    -3907.852184,
+    -3844.377584,
+    -3780.673994,
+    -3716.747239,
+    -3652.603365,
+    -3588.248644,
+    -3523.68958,
+    81204.701107
+   ],
+   "enrichissement": 27185.324149,
+   "van": 21098.353945,
+   "tri": 0.058338,
+   "investi": 57478.30987,
+   "multiple": 1.472967,
+   "sortie": {
+    "caisse": 97107.062274,
+    "remboursementCC": 57478.30987,
+    "boni": 39628.752404,
+    "taxe": 12443.428255,
+    "cc": 57478.30987
+   },
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "3b5a0170af6786e1"
+ },
+ "courte durée": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -7943.624684,
+   -7943.720009,
+   -7944.686287,
+   -7946.549628,
+   -7949.336751,
+   -7953.074995,
+   -7957.792338,
+   -7963.517405,
+   -7970.279484,
+   -7978.10854,
+   -7987.03523,
+   -7997.090918,
+   -8008.307688,
+   -8020.718361,
+   -8034.356511,
+   -8049.256481,
+   -8065.453396,
+   -8082.983186,
+   -8101.882598,
+   -8122.189214,
+   -8143.94147,
+   -8167.178675,
+   -8191.941026,
+   -8218.26963,
+   -8246.206522
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -7943.624684,
+    -7943.720009,
+    -7944.686287,
+    -7946.549628,
+    -7949.336751,
+    -7953.074995,
+    -7957.792338,
+    -7963.517405,
+    -7970.279484,
+    92557.200512
+   ],
+   "enrichissement": 984.61893,
+   "van": -4328.631139,
+   "tri": 0.001755,
+   "investi": 99550.690122,
+   "multiple": 1.009891,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "09e6878c04b50919"
+ },
+ "courte durée non classée": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -11545.627184,
+   -11581.742534,
+   -11619.089037,
+   -11657.696406,
+   -11697.594996,
+   -11738.815823,
+   -11781.390575,
+   -11825.351624,
+   -11870.732045,
+   -11917.565626,
+   -11965.886888,
+   -12015.731092,
+   -12067.134263,
+   -12120.133202,
+   -12174.765501,
+   -12231.06956,
+   -12289.084607,
+   -12348.850709,
+   -12410.408796,
+   -12473.800674,
+   -12539.069045,
+   -12606.257525,
+   -12675.410665,
+   -12746.573965,
+   -12819.793901
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -11545.627184,
+    -11581.742534,
+    -11619.089037,
+    -11657.696406,
+    -11697.594996,
+    -11738.815823,
+    -11781.390575,
+    -11825.351624,
+    -11870.732045,
+    88617.743425
+   ],
+   "enrichissement": -36700.296799,
+   "van": -39992.022228,
+   "tri": -0.061114,
+   "investi": 137235.60585,
+   "multiple": 0.732575,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "fb8ae7082cd27fa3"
+ },
+ "sans prêt": {
+  "coutTotal": 216755.84,
+  "emprunt": 0,
+  "mensualite": 0,
+  "totInterets": 0,
+  "cashflows": [
+   5625.6,
+   5660.898,
+   5696.12982,
+   5731.286415,
+   5766.358482,
+   5801.336453,
+   5836.210493,
+   5870.970485,
+   5905.606036,
+   5940.106459,
+   5974.460774,
+   6008.657696,
+   6042.685635,
+   6076.532679,
+   6110.186598,
+   6143.634829,
+   6176.864468,
+   6209.86227,
+   6242.614633,
+   6275.107595,
+   6307.326822,
+   6339.257605,
+   6370.884845,
+   6402.193052,
+   6433.166328
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 0,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 237790.277592,
+   "flux": [
+    -216755.84,
+    5625.6,
+    5660.898,
+    5696.12982,
+    5731.286415,
+    5766.358482,
+    5801.336453,
+    5836.210493,
+    5870.970485,
+    5905.606036,
+    243730.384051
+   ],
+   "enrichissement": 78868.940236,
+   "van": 53262.241185,
+   "tri": 0.034912,
+   "investi": 216755.84,
+   "multiple": 1.363861,
+   "sortie": null
+  },
+  "empreinte": "6948d468dc3102ea"
+ },
+ "différé partiel": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1049.516077,
+  "totInterets": 98028.068245,
+  "cashflows": [
+   -1654.36608,
+   -6933.294924,
+   -6898.063104,
+   -6862.906509,
+   -6827.834442,
+   -6792.85647,
+   -6757.982431,
+   -6723.222438,
+   -6688.586887,
+   -6654.086464,
+   -6619.73215,
+   -6585.535227,
+   -6551.507289,
+   -6517.660244,
+   -6484.006325,
+   -6450.558095,
+   -6417.328455,
+   -6384.330653,
+   -6351.57829,
+   -6319.085329,
+   -6286.866102,
+   -6254.935319,
+   -6223.308078,
+   -6191.999872,
+   -6161.026596
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 140894.741538,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 96895.536054,
+   "flux": [
+    -20000,
+    -1654.36608,
+    -6933.294924,
+    -6898.063104,
+    -6862.906509,
+    -6827.834442,
+    -6792.85647,
+    -6757.982431,
+    -6723.222438,
+    -6688.586887,
+    90241.449589
+   ],
+   "enrichissement": 14102.336306,
+   "van": 8446.083925,
+   "tri": 0.027812,
+   "investi": 82793.199748,
+   "multiple": 1.170332,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 400.900144,
+    "capitalise": 0,
+    "capital": 599.426973,
+    "assurance": 49.18896,
+    "mensualite": 1000.327117,
+    "crd": 140894.741538
+   }
+  },
+  "empreinte": "8bd7dff8e62c0874"
+ },
+ "différé total": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1084.062243,
+  "totInterets": 101287.66558,
+  "cashflows": [
+   5035.33248,
+   -7347.848919,
+   -7312.617099,
+   -7277.460504,
+   -7242.388437,
+   -7207.410466,
+   -7172.536427,
+   -7137.776434,
+   -7103.140883,
+   -7068.64046,
+   -7034.286145,
+   -7000.089223,
+   -6966.061285,
+   -6932.21424,
+   -6898.560321,
+   -6865.112091,
+   -6831.882451,
+   -6798.884649,
+   -6766.132286,
+   -6733.639325,
+   -6701.420097,
+   -6669.489314,
+   -6637.862074,
+   -6606.553867,
+   -6575.580591
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 145760.523031,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 92029.754561,
+   "flux": [
+    -20000,
+    5035.33248,
+    -7347.848919,
+    -7312.617099,
+    -7277.460504,
+    -7242.388437,
+    -7207.410466,
+    -7172.536427,
+    -7137.776434,
+    -7103.140883,
+    84961.114101
+   ],
+   "enrichissement": 12195.267413,
+   "van": 7148.7017,
+   "tri": 0.026851,
+   "investi": 84869.819629,
+   "multiple": 1.143694,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 414.745178,
+    "capitalise": 0,
+    "capital": 620.128105,
+    "assurance": 49.18896,
+    "mensualite": 1034.873283,
+    "crd": 145760.523031
+   }
+  },
+  "empreinte": "7d5cc02f087da892"
+ },
+ "neuf": {
+  "coutTotal": 206669.54,
+  "emprunt": 186669.54,
+  "mensualite": 971.197703,
+  "totInterets": 90689.55527,
+  "cashflows": [
+   -6028.772431,
+   -5993.474431,
+   -5958.242611,
+   -5923.086016,
+   -5888.013949,
+   -5853.035977,
+   -5818.161938,
+   -5783.401945,
+   -5748.766395,
+   -5714.265972,
+   -5679.911657,
+   -5645.714734,
+   -5611.686796,
+   -5577.839751,
+   -5544.185832,
+   -5510.737602,
+   -5477.507963,
+   -5444.510161,
+   -5411.757798,
+   -5379.264836,
+   -5347.045609,
+   -5315.114826,
+   -5283.487585,
+   -5252.179379,
+   -5221.206103
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 130218.863339,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 220500,
+    "fraisPV": 13500,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 21405,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 6421.5,
+    "aPS": 1765.9125,
+    "bIR": 14983.5,
+    "bPS": 19639.0875,
+    "ir": 2846.865,
+    "ps": 3377.92305,
+    "surtaxe": 0,
+    "impot": 6224.78805,
+    "nette": 15180.21195,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (forfait 7,5 %)",
+      13500,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      21405,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      6421.5,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      14983.5,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      2846.865,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1765.9125,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      19639.0875,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      3377.92305,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 105461.296893,
+   "flux": [
+    -20000,
+    -6028.772431,
+    -5993.474431,
+    -5958.242611,
+    -5923.086016,
+    -5888.013949,
+    -5853.035977,
+    -5818.161938,
+    -5783.401945,
+    -5748.766395,
+    99747.030921
+   ],
+   "enrichissement": 26752.075229,
+   "van": 19840.270824,
+   "tri": 0.048265,
+   "investi": 78709.221664,
+   "multiple": 1.339885,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 370.523133,
+    "capitalise": 0,
+    "capital": 554.007184,
+    "assurance": 46.667385,
+    "mensualite": 924.530318,
+    "crd": 130218.863339
+   }
+  },
+  "empreinte": "c7e30db226516ec7"
+ },
+ "tranche 0": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -4034.092184,
+   -3971.092184,
+   -3907.852184,
+   -3844.377584,
+   -3780.673994,
+   -3716.747239,
+   -3652.603365,
+   -3588.248644,
+   -3523.68958,
+   -3458.932911,
+   -3393.985624,
+   -3328.854949,
+   -3263.548376,
+   -3198.073653,
+   -3132.438797,
+   -3066.652099,
+   -3000.722131,
+   -2934.657751,
+   -2868.468115,
+   -2802.162676,
+   -2735.751199,
+   -2669.243763,
+   -2602.650773,
+   -2535.982962,
+   -2469.251405
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 206751.430641,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 21004.409359,
+    "pvBrute": 35154,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 10546.2,
+    "aPS": 2900.205,
+    "bIR": 24607.8,
+    "bPS": 32253.795,
+    "ir": 4675.482,
+    "ps": 5547.65274,
+    "surtaxe": 0,
+    "impot": 10223.13474,
+    "nette": 24930.86526,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Amortissements réintégrés",
+      -21004.409359,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      35154,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      10546.2,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      24607.8,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      4675.482,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      2900.205,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      32253.795,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      5547.65274,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 94426.845002,
+   "flux": [
+    -20000,
+    -4034.092184,
+    -3971.092184,
+    -3907.852184,
+    -3844.377584,
+    -3780.673994,
+    -3716.747239,
+    -3652.603365,
+    -3588.248644,
+    -3523.68958,
+    90967.91209
+   ],
+   "enrichissement": 36948.535132,
+   "van": 29936.861484,
+   "tri": 0.074457,
+   "investi": 57478.30987,
+   "multiple": 1.642826,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "18d3e4408bb8d1ce"
+ },
+ "tranche 45": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   780.907816,
+   -4590.63384,
+   -4848.396538,
+   -4941.257686,
+   -5038.067832,
+   -5138.968545,
+   -5244.106292,
+   -5353.632603,
+   -5467.704247,
+   -5586.483412,
+   -5710.137891,
+   -5838.841275,
+   -5972.77315,
+   -6112.119309,
+   -6257.071958,
+   -6407.829941,
+   -6564.598966,
+   -6727.591844,
+   -6897.028728,
+   -7073.137371,
+   -7256.153384,
+   -7446.320506,
+   -7643.890885,
+   -7849.125366,
+   -8062.293791
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    780.907816,
+    -4590.63384,
+    -4848.396538,
+    -4941.257686,
+    -5038.067832,
+    -5138.968545,
+    -5244.106292,
+    -5353.632603,
+    -5467.704247,
+    94948.82564
+   ],
+   "enrichissement": 35106.965873,
+   "van": 28305.379873,
+   "tri": 0.072881,
+   "investi": 66209.250995,
+   "multiple": 1.530243,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "ba3360d0512aaf77"
+ },
+ "revente après 5 ans": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -4034.092184,
+   -3971.092184,
+   -3907.852184,
+   -3844.377584,
+   -3780.673994,
+   -3716.747239,
+   -3652.603365,
+   -3588.248644,
+   -3523.68958,
+   -3458.932911,
+   -3393.985624,
+   -3328.854949,
+   -3263.548376,
+   -3198.073653,
+   -3132.438797,
+   -3066.652099,
+   -3000.722131,
+   -2934.657751,
+   -2868.468115,
+   -2802.162676,
+   -2735.751199,
+   -2669.243763,
+   -2602.650773,
+   -2535.982962,
+   -2469.251405
+  ],
+  "revente": {
+   "N": 5,
+   "prix": 208669.333374,
+   "frais": 0,
+   "crd": 169524.568673,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 208669.333374,
+    "prixAcq": 205685.377678,
+    "fraisPV": 20755.84,
+    "travPV": 12000,
+    "amortReint": 7070.462322,
+    "pvBrute": 2984,
+    "abIR": 0,
+    "abPS": 0,
+    "aIR": 0,
+    "aPS": 0,
+    "bIR": 2984,
+    "bPS": 2984,
+    "ir": 566.96,
+    "ps": 513.248,
+    "surtaxe": 0,
+    "impot": 1080.208,
+    "nette": 1903.792,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      208669.333374,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      5,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (réels)",
+      12000,
+      "eur"
+     ],
+     [
+      "Amortissements réintégrés",
+      -7070.462322,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      2984,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      0,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      2984,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      566.96,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      0,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      2984,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      513.248,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 38064.556701,
+   "flux": [
+    -20000,
+    -4034.092184,
+    -3971.092184,
+    -3907.852184,
+    -3844.377584,
+    34283.882707
+   ],
+   "enrichissement": -1473.531429,
+   "van": -2754.352747,
+   "tri": -0.010743,
+   "investi": 39538.08813,
+   "multiple": 0.962731,
+   "sortie": null,
+   "iRow": {
+    "m": 60,
+    "interet": 481.715792,
+    "capitalise": 0,
+    "capital": 492.769597,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 169524.568673
+   }
+  },
+  "empreinte": "a68ff68e5e1e54aa"
+ },
+ "revente après 30 ans": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -4034.092184,
+   -3971.092184,
+   -3907.852184,
+   -3844.377584,
+   -3780.673994,
+   -3716.747239,
+   -3652.603365,
+   -3588.248644,
+   -3523.68958,
+   -3458.932911,
+   -3393.985624,
+   -3328.854949,
+   -3263.548376,
+   -3198.073653,
+   -3132.438797,
+   -3066.652099,
+   -3000.722131,
+   -2934.657751,
+   -2868.468115,
+   -2802.162676,
+   -2735.751199,
+   -2669.243763,
+   -2602.650773,
+   -2535.982962,
+   -2469.251405,
+   9881.62466,
+   9948.44909,
+   10015.301927,
+   10082.17066,
+   10149.042395
+  ],
+  "revente": {
+   "N": 30,
+   "prix": 436907.244814,
+   "frais": 0,
+   "crd": 0,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 436907.244814,
+    "prixAcq": 63422.31764,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 164333.52236,
+    "pvBrute": 373485,
+    "abIR": 100,
+    "abPS": 100,
+    "aIR": 373485,
+    "aPS": 373485,
+    "bIR": 0,
+    "bPS": 0,
+    "ir": 0,
+    "ps": 0,
+    "surtaxe": 0,
+    "impot": 0,
+    "nette": 373485,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      436907.244814,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      30,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Amortissements réintégrés",
+      -164333.52236,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      373485,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      100,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      373485,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      0,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      0,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      100,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      373485,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      0,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 436907.244814,
+   "flux": [
+    -20000,
+    -4034.092184,
+    -3971.092184,
+    -3907.852184,
+    -3844.377584,
+    -3780.673994,
+    -3716.747239,
+    -3652.603365,
+    -3588.248644,
+    -3523.68958,
+    -3458.932911,
+    -3393.985624,
+    -3328.854949,
+    -3263.548376,
+    -3198.073653,
+    -3132.438797,
+    -3066.652099,
+    -3000.722131,
+    -2934.657751,
+    -2868.468115,
+    -2802.162676,
+    -2735.751199,
+    -2669.243763,
+    -2602.650773,
+    -2535.982962,
+    -2469.251405,
+    9881.62466,
+    9948.44909,
+    10015.301927,
+    10082.17066,
+    447056.287209
+   ],
+   "enrichissement": 385503.079405,
+   "van": 269528.639126,
+   "tri": 0.073156,
+   "investi": 101480.754142,
+   "multiple": 4.79878,
+   "sortie": null,
+   "iRow": {
+    "m": 300,
+    "interet": 2.753241,
+    "capitalise": 0,
+    "capital": 971.732148,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 0
+   }
+  },
+  "empreinte": "d5563788c4edecab"
+ },
+ "vacance": {
+  "coutTotal": 216755.84,
+  "emprunt": 196755.84,
+  "mensualite": 1023.674349,
+  "totInterets": 95589.776599,
+  "cashflows": [
+   -8448.052184,
+   -8431.643984,
+   -8415.510746,
+   -8399.664,
+   -8384.115569,
+   -8368.87757,
+   -8353.962426,
+   -8339.382872,
+   -8325.151956,
+   -8311.283055,
+   -8297.789875,
+   -8284.686461,
+   -8271.987205,
+   -8259.706853,
+   -8247.860511,
+   -8236.463656,
+   -8225.532141,
+   -8215.082207,
+   -8205.130487,
+   -8195.694018,
+   -8186.790246,
+   -8178.437041,
+   -8170.652701,
+   -8163.455961,
+   -8156.866006
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 137254.96854,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 227755.84,
+    "fraisPV": 20755.84,
+    "travPV": 27000,
+    "amortReint": 0,
+    "pvBrute": 14149,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 4244.7,
+    "aPS": 1167.2925,
+    "bIR": 9904.3,
+    "bPS": 12981.7075,
+    "ir": 1881.817,
+    "ps": 2232.85369,
+    "surtaxe": 0,
+    "impot": 4114.67069,
+    "nette": 10034.32931,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      27000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      14149,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      4244.7,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      9904.3,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      1881.817,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      1167.2925,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      12981.7075,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      2232.85369,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 100535.309052,
+   "flux": [
+    -20000,
+    -8448.052184,
+    -8431.643984,
+    -8415.510746,
+    -8399.664,
+    -8384.115569,
+    -8368.87757,
+    -8353.962426,
+    -8339.382872,
+    -8325.151956,
+    92224.025997
+   ],
+   "enrichissement": -3242.33531,
+   "van": -8346.880822,
+   "tri": -0.005714,
+   "investi": 103777.644362,
+   "multiple": 0.968757,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 390.543579,
+    "capitalise": 0,
+    "capital": 583.941809,
+    "assurance": 49.18896,
+    "mensualite": 974.485389,
+    "crd": 137254.96854
+   }
+  },
+  "empreinte": "817686caae60fff1"
+ },
+ "travaux lourds": {
+  "coutTotal": 264755.84,
+  "emprunt": 244755.84,
+  "mensualite": 1273.407057,
+  "totInterets": 118909.588995,
+  "cashflows": [
+   -13743.08468,
+   -9619.98668,
+   -9584.75486,
+   -9549.598265,
+   -9514.526198,
+   -9479.548226,
+   -9444.674187,
+   -9409.914194,
+   -9375.278644,
+   -9340.778221,
+   -9306.423906,
+   -9272.226983,
+   -9238.199045,
+   -9204.352,
+   -9170.698081,
+   -9137.249851,
+   -9104.020212,
+   -9071.02241,
+   -9038.270047,
+   -9005.777085,
+   -8973.557858,
+   -8941.627075,
+   -8909.999834,
+   -8878.691628,
+   -8847.718352
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 241904.948282,
+   "frais": 0,
+   "crd": 170739.303694,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 241904.948282,
+    "prixAcq": 260755.84,
+    "fraisPV": 20755.84,
+    "travPV": 60000,
+    "amortReint": 0,
+    "pvBrute": 0,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 0,
+    "aPS": 0,
+    "bIR": 0,
+    "bPS": 0,
+    "ir": 0,
+    "ps": 0,
+    "surtaxe": 0,
+    "impot": 0,
+    "nette": 0,
+    "lignes": [
+     [
+      "Prix d'achat",
+      180000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      241904.948282,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      20755.84,
+      "eur"
+     ],
+     [
+      "Travaux (réels)",
+      60000,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      0,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      0,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      0,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      0,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 71165.644588,
+   "flux": [
+    -20000,
+    -13743.08468,
+    -9619.98668,
+    -9584.75486,
+    -9549.598265,
+    -9514.526198,
+    -9479.548226,
+    -9444.674187,
+    -9409.914194,
+    -9375.278644,
+    61824.866368
+   ],
+   "enrichissement": -47896.499566,
+   "van": -49602.264437,
+   "tri": -0.09729,
+   "investi": 119062.144154,
+   "multiple": 0.597718,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 485.81949,
+    "capitalise": 0,
+    "capital": 726.398607,
+    "assurance": 61.18896,
+    "mensualite": 1212.218097,
+    "crd": 170739.303694
+   }
+  },
+  "empreinte": "9f391c776c4780e3"
+ },
+ "simulation incomplète": {
+  "coutTotal": 166942.65,
+  "emprunt": 166942.65,
+  "mensualite": 994.423353,
+  "totInterets": 63371.822211,
+  "cashflows": [
+   -9294.830636,
+   -9289.205484,
+   -9283.939227,
+   -9279.043758,
+   -9274.531252,
+   -9270.414179,
+   -9266.705304,
+   -9263.417695,
+   -9260.564733,
+   -9258.160115,
+   -9256.217861,
+   -9254.752324,
+   -9253.778193,
+   -9253.310504,
+   -9253.364645,
+   -9253.956363,
+   -9255.101777,
+   -9256.817377,
+   -9259.120041,
+   -9262.027038,
+   2667.524199,
+   2663.35512,
+   2658.527463,
+   2653.022306,
+   2646.820288
+  ],
+  "revente": {
+   "N": 10,
+   "prix": 174081.123754,
+   "frais": 0,
+   "crd": 97506.817309,
+   "ira": 0,
+   "pv": {
+    "sci": false,
+    "prixCession": 174081.123754,
+    "prixAcq": 185042.65,
+    "fraisPV": 12542.65,
+    "travPV": 22500,
+    "amortReint": 0,
+    "pvBrute": 0,
+    "abIR": 30,
+    "abPS": 8.25,
+    "aIR": 0,
+    "aPS": 0,
+    "bIR": 0,
+    "bPS": 0,
+    "ir": 0,
+    "ps": 0,
+    "surtaxe": 0,
+    "impot": 0,
+    "nette": 0,
+    "lignes": [
+     [
+      "Prix d'achat",
+      150000,
+      "eur"
+     ],
+     [
+      "Prix de revente",
+      174081.123754,
+      "eur"
+     ],
+     [
+      "Nombre d'années de détention",
+      10,
+      "int"
+     ],
+     [
+      "Frais d'acquisition (réels)",
+      12542.65,
+      "eur"
+     ],
+     [
+      "Travaux (forfait 15 %)",
+      22500,
+      "eur"
+     ],
+     [
+      "Plus-value brute",
+      0,
+      "eur",
+      true
+     ],
+     [
+      "Abattement IR pour durée de détention",
+      30,
+      "pct"
+     ],
+     [
+      "Abattement IR",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable à l'impôt sur le revenu",
+      0,
+      "eur"
+     ],
+     [
+      "Taux d'imposition IR",
+      19,
+      "pct"
+     ],
+     [
+      "Impôt sur le revenu",
+      0,
+      "eur",
+      true
+     ],
+     [
+      "Abattement PS pour durée de détention",
+      8.25,
+      "pct"
+     ],
+     [
+      "Abattement prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Imposable aux prélèvements sociaux",
+      0,
+      "eur"
+     ],
+     [
+      "Taux des prélèvements sociaux",
+      17.2,
+      "pct"
+     ],
+     [
+      "Prélèvements sociaux",
+      0,
+      "eur",
+      true
+     ]
+    ]
+   },
+   "net": 76574.306445,
+   "flux": [
+    -2750,
+    -9294.830636,
+    -9289.205484,
+    -9283.939227,
+    -9279.043758,
+    -9274.531252,
+    -9270.414179,
+    -9266.705304,
+    -9263.417695,
+    -9260.564733,
+    67316.14633
+   ],
+   "enrichissement": -18916.505937,
+   "van": -21269.108609,
+   "tri": -0.04848,
+   "investi": 95490.812382,
+   "multiple": 0.801902,
+   "sortie": null,
+   "iRow": {
+    "m": 120,
+    "interet": 278.200072,
+    "capitalise": 0,
+    "capital": 681.443562,
+    "assurance": 34.779719,
+    "mensualite": 959.643634,
+    "crd": 97506.817309
+   }
+  },
+  "empreinte": "803bfa9c25aa231a"
+ }
+}
