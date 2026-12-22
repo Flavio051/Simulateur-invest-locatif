@@ -1,4 +1,5 @@
 // Base en mémoire pour les tests de l'assistant, avec la même règle d'accès que la vraie : tout est rangé par compte.
+import { droits } from "./droits-memoire.ts";
 import type { Ligne, Projet, Services } from "../supabase/functions/assistant/traiter.ts";
 
 export function memoire(): Services {
@@ -6,7 +7,7 @@ export function memoire(): Services {
   let n = 0;
   return {
     origines: ["https://site.fr"],
-    testeurs: ["a@exemple.fr", "b@exemple.fr"],
+    testeurs: ["a@exemple.fr", "b@exemple.fr"], droits,
     utilisateur: (j) => Promise.resolve(["a", "b", "x"].includes(j) ? { id: j, email: j + "@exemple.fr" } : null),
     projets: (u) => Promise.resolve([...(base[u] || [])]),
     creer: (u) => {

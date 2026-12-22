@@ -14,6 +14,8 @@
     lienActif: false,     // import par lien : demande en plus REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE
     catalogueActif: true, // « Trouver un investissement »
     cloudActif: true,     // « Sauvegarde en ligne » : demande la table sauvegardes
+    compteActif: true,    // « Mon compte » : demande la migration des formules
+    alertesActif: false,  // « Alertes nouveaux biens » : ne passer à true qu'une fois la veille allumée sur le serveur
     assistantActif: true  // « Assistant immobilier » : demande les tables et la fonction assistant ; sans clé d'IA, seul le résumé à la main marche
   };
 })();

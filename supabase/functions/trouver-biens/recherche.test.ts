@@ -6,7 +6,8 @@ import { type Attente, classer, ecarte, exterieursVoulus, lireEvites, noter } fr
 import type { Criteres, Importance, Origine } from "../_shared/projet.ts";
 import { lireTypes, rechercher } from "../_shared/recherche.ts";
 import { suivisMemoire } from "../../../tests/suivis-memoire.ts";
-import { FAVORIS_MAX, traiter } from "./traiter.ts";
+import { DROITS, droits } from "../../../tests/droits-memoire.ts";
+import { traiter } from "./traiter.ts";
 
 const JOUR = new Date("2026-12-22T12:00:00Z");
 const c = (valeur: string | number, importance: Importance = "indispensable", origine: Origine = "dit") => ({ valeur, importance, origine, date: "" });
@@ -82,7 +83,7 @@ const L = (x = {}) => ({ id: "a1", title: "", property_type: "maison", price: 24
 function banc(criteres: Criteres | null, donnees: unknown[] | ((q: URLSearchParams) => unknown), parcours: "residence" | "autre" | null = "residence", suivant: string | null = null) {
   const vus: URLSearchParams[] = [], memoire = suivisMemoire();
   const appel = ((u: string) => { if (u.startsWith("https://geo.")) return Promise.resolve(geo(u)); const q = new URL(u).searchParams; vus.push(q); return Promise.resolve(Response.json(Array.isArray(donnees) ? { data: donnees, total: donnees.length, next_cursor: suivant } : donnees(q))); }) as unknown as typeof fetch;
-  const go = async (corps: unknown) => { const r = await traiter(new Request("https://f.test", { method: "POST", headers: { origin: "https://s.fr", authorization: "Bearer x" }, body: JSON.stringify(corps) }), { origines: ["https://s.fr"], testeurs: ["a@b.fr"], cle: "k", utilisateur: () => Promise.resolve({ id: "u1", email: "a@b.fr" }), projet: (u, id) => Promise.resolve(u === "u1" && id === "p1" && criteres ? { parcours, criteres } : null), ...memoire, appel }); return { statut: r.status, d: await r.json() }; };
+  const go = async (corps: unknown) => { const r = await traiter(new Request("https://f.test", { method: "POST", headers: { origin: "https://s.fr", authorization: "Bearer x" }, body: JSON.stringify(corps) }), { origines: ["https://s.fr"], testeurs: ["a@b.fr"], cle: "k", droits, utilisateur: () => Promise.resolve({ id: "u1", email: "a@b.fr" }), projet: (u, id) => Promise.resolve(u === "u1" && id === "p1" && criteres ? { parcours, criteres } : null), ...memoire, appel }); return { statut: r.status, d: await r.json() }; };
   return { vus, go };
 }
 Deno.test("recherche : critères du projet traduits en filtres, selon leur importance", async () => {
@@ -123,13 +124,13 @@ Deno.test("garder, annoter, écarter : enregistré par projet, sans copier l'ann
 Deno.test("suivi : demandes refusées", async () => {
   const { go } = banc(PROJET, []), st = async (x: object) => (await go({ projet: "p1", action: "suivre", bien: U(1), statut: "favori", ...x })).statut;
   assert.equal(await st({ projet: "p2" }), 404); assert.equal(await st({ bien: "../x" }), 400); assert.equal(await st({ statut: "autre" }), 400); assert.equal(await st({ statut: undefined }), 400); assert.equal(await st({ loyer: -5 }), 422); assert.equal(await st({ commentaire: "a".repeat(1001) }), 422); assert.equal((await go({ projet: "p1", action: "x" })).statut, 400);
-  for (let i = 1; i <= FAVORIS_MAX; i++) assert.equal(await st({ bien: U(i) }), 200);
+  for (let i = 1; i <= DROITS.favoris_max; i++) assert.equal(await st({ bien: U(i) }), 200);
   assert.equal(await st({ bien: U(99) }), 409); assert.equal(await st({ bien: U(3), commentaire: "ok" }), 200);
 });
 Deno.test("favoris relus : note du projet, annonce disparue signalée, projet incomplet sans note", async () => {
   const appels: string[] = [];
   const m = suivisMemoire(); await m.suivre("u1", "p1", { ref: U(1), statut: "favori", commentaire: "", loyer: null }); await m.suivre("u1", "p1", { ref: U(2), statut: "favori", commentaire: "", loyer: null });
-  const lire = async (criteres: Criteres) => { const r = await traiter(new Request("https://f.test", { method: "POST", headers: { origin: "https://s.fr", authorization: "Bearer x" }, body: JSON.stringify({ projet: "p1", action: "favoris" }) }), { origines: ["https://s.fr"], testeurs: ["a@b.fr"], cle: "k", utilisateur: () => Promise.resolve({ id: "u1", email: "a@b.fr" }), projet: () => Promise.resolve({ parcours: "residence", criteres }), ...m,
+  const lire = async (criteres: Criteres) => { const r = await traiter(new Request("https://f.test", { method: "POST", headers: { origin: "https://s.fr", authorization: "Bearer x" }, body: JSON.stringify({ projet: "p1", action: "favoris" }) }), { origines: ["https://s.fr"], testeurs: ["a@b.fr"], cle: "k", droits, utilisateur: () => Promise.resolve({ id: "u1", email: "a@b.fr" }), projet: () => Promise.resolve({ parcours: "residence", criteres }), ...m,
     appel: ((u: string) => { if (u.startsWith("https://geo.")) return Promise.resolve(geo(u)); appels.push(u); return Promise.resolve(u.endsWith(U(1)) ? Response.json({ ...L({ id: U(1) }), description: "Appelez le 06 12 34 56 78" }) : new Response("{}", { status: 404 })); }) as unknown as typeof fetch }); return (await r.json()).favoris; };
   const f = await lire(PROJET); assert.equal(appels.length, 2); assert.equal(f[0].bien, null); assert.equal(f[1].bien.avis.note, 100); assert.match(f[1].bien.texte, /téléphone retiré/);
   assert.equal((await lire({ zones: c("Reims") }))[1].bien.avis, null);

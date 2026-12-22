@@ -1,5 +1,6 @@
 // Recherche d'annonces chez le fournisseur, réservée aux comptes de test. Aucune annonce n'est enregistrée : seulement la référence des biens gardés ou écartés.
 import { type Entree, estTesteur, passer } from "../_shared/porte.ts";
+import { type Droits, pluriel } from "../_shared/formule.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { chercher, ErreurCatalogue, type Fiche, lireFiche, parametres } from "../_shared/catalogue.ts";
 import { bilan, CHAMPS, type Criteres, type Parcours } from "../_shared/projet.ts";
@@ -7,11 +8,12 @@ import { noter } from "../_shared/note.ts";
 import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
 
 export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null }
-export const FAVORIS_MAX = 20, ECARTES_MAX = 500;
+export const ECARTES_MAX = 500;
 const REF = /^[0-9a-f-]{36}$/i;
 const sansContact = (f: Fiche) => ({ ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) });
 
 export interface Services extends Entree { testeurs: string[]; cle: string; appel?: typeof fetch;
+  droits(user: string): Promise<Droits>;
   projet(user: string, id: string): Promise<{ parcours: Parcours | null; criteres: Criteres } | null>;
   // Le projet a déjà été vérifié comme étant celui du compte
   suivis(user: string, projet: string): Promise<Suivi[]>;
@@ -26,6 +28,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   if (!estTesteur(user, s.testeurs)) return err(403, "test", "La recherche est en phase de test, réservée à quelques comptes.");
   if (!s.cle) return err(503, "cle", "La clé Regroupe Immo n'est pas encore posée sur le serveur.");
 
+  let droits: Droits;
+  try { droits = await s.droits(user.id); } catch (e) { console.error("droits", e instanceof Error ? e.message : "erreur"); return err(503, "base", "Le service ne répond pas. Réessayez dans un instant."); }
+  if (!droits.recherche) return err(403, "formule", `La recherche de biens n'est pas comprise dans la formule ${droits.nom}.`);
+
   // Garder, écarter, annoter, ou oublier un bien
   async function suivre(projet: string): Promise<Response> {
     if (d.bien === null && d.statut === null) { await s.oublier(user.id, projet, null); return rep(200, { ok: true }); }
@@ -33,7 +39,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (d.statut === null) { await s.oublier(user.id, projet, d.bien); return rep(200, { ok: true }); }
     const L = await s.suivis(user.id, projet), avant = L.find((x) => x.ref === d.bien), statut = d.statut ?? avant?.statut;
     if (statut !== "favori" && statut !== "ecarte") return err(400, "demande", "Demande inconnue.");
-    if (avant?.statut !== statut && L.filter((x) => x.statut === statut).length >= (statut === "favori" ? FAVORIS_MAX : ECARTES_MAX)) return err(409, "limite", statut === "favori" ? `Vous avez déjà ${FAVORIS_MAX} favoris. Retirez-en un pour en ajouter un autre.` : "Trop de biens écartés dans ce projet. Réaffichez-les pour repartir de zéro.");
+    if (avant?.statut !== statut && L.filter((x) => x.statut === statut).length >= (statut === "favori" ? droits.favoris_max : ECARTES_MAX)) return err(409, "limite", statut === "favori" ? `Votre formule permet ${pluriel(droits.favoris_max, "favori")} par projet. Retirez-en un pour en ajouter un autre.` : "Trop de biens écartés dans ce projet. Réaffichez-les pour repartir de zéro.");
     if (d.loyer !== undefined && d.loyer !== null && !(Number.isInteger(d.loyer) && d.loyer > 0 && d.loyer <= 100000)) return err(422, "valeur", "Ce loyer ne convient pas : indiquez un montant par mois, sans centimes.");
     if (d.commentaire !== undefined && (typeof d.commentaire !== "string" || d.commentaire.length > 1000)) return err(422, "valeur", "Note trop longue : 1 000 caractères au plus.");
     const suivi: Suivi = { ref: d.bien, statut, commentaire: d.commentaire === undefined ? avant?.commentaire ?? "" : d.commentaire.trim(), loyer: d.loyer === undefined ? avant?.loyer ?? null : d.loyer };
