@@ -40,6 +40,24 @@ function verifications(f, projet) {
   if (p === "vente") return { titre: "Pour préparer votre vente", points: ["Comparer votre bien aux ventes passées, et pas seulement aux annonces", "Réunir les diagnostics avant de publier l'annonce"], documents: D, liens: L };
   return { titre: "À vérifier avant de vous engager", points: V, documents: D, liens: L };
 }
+/* Les régimes comparés par le simulateur (comparerRegimes), avec de quoi expliquer les écarts. s : simulation avec un loyer */
+function regimes(M, s) {
+  const L = M.comparerRegimes(s), actuel = M.simuler(s).s, N = actuel.detention;
+  return { actuel: actuel.regime, annees: N, sortieComptee: !!actuel.sciSortie, liste: L.map(o => {
+    const x = M.simuler(Object.assign({}, s, { regime: o.regime })), Y = x.Y.slice(0, N), somme = f => Y.reduce((t, y) => t + f(y), 0), base = y => o.regime === "sciIs" ? (y.fisc.find(l => l[0] === "Résultat imposable") || [0, 0])[1] : y.baseIR;
+    const r = { regime: o.regime, conditions: o.critique, cashflow: r0(o.cfMoyenMois), avant_impot: r0(somme(y => y.cfAvant) / N / 12), impot: r0(o.impotCumul), imposable: r0(somme(y => Math.max(0, base(y)))), comptable: r0(somme(y => y.det.comptable) / N), impot_revente: r0(o.impotPV), enrichissement: r0(o.enrichissement) };
+    if (o.tri !== null) r.tri = pc(o.tri); if (x.rv.sortie) r.sortie = r0(x.rv.sortie.taxe);
+    return r; }) };
+}
+/* La simulation réglée par la personne, pour l'assistant. Null tant qu'il y manque un chiffre clé, comme le loyer. */
+function simulation(M, s) {
+  const r = M.simuler(s), x = r.s; if (r.manque.length) return null;
+  const an = r.Y[Math.min(r.H, x.anneeRef) - 1], courte = x.location === "courte", R = regimes(M, s), C = { prix: r0(x.prix), surface: x.surface || undefined, travaux: r0(x.travaux), cout_total: r0(r.coutTotal), apport: r0(x.apport), emprunt: r0(r.emprunt), duree: x.duree, taux: x.taux, mensualite: r0(r.mensualite),
+    loyer: courte ? undefined : r0(x.loyer), cashflow: r0(an.cf / 12), cashflow_moyen: R.liste.find(o => o.regime === R.actuel).cashflow, rendement_brut: pc(r.k.brut), rendement_net: pc(r.k.net) };
+  for (const k in C) if (C[k] === undefined) delete C[k];
+  return { chiffres: C, regimes: R, hypotheses: [`Revente prévue après ${x.detention} ans, valeur du bien ${x.revalo < 0 ? "en baisse" : "en hausse"} de ${fr(Math.abs(x.revalo))} % par an`, x.tmiMode === "calcul" ? "Impôt calculé avec le barème et les revenus saisis" : `Tranche d'impôt de ${x.tmi} %`, `Le reste mensuel est celui de l'année ${an.y}`]
+    .concat(courte ? "Location de courte durée" : [], r.auto.includes("loyer") ? "Loyer estimé par le simulateur, à vérifier" : []) };
+}
 /* M : moteur ; f : fiche du catalogue ; champs : lecture de l'annonce (depuisFiche) ; projet : { parcours, criteres } ; loyer : saisi par la personne, ou null */
 function analyser(M, f, lue, projet, loyer) {
   const locatif = loue(projet), crit = k => sur(projet, k), g = genre(f);
@@ -87,7 +105,7 @@ function analyser(M, f, lue, projet, loyer) {
     if (projet.parcours === "patrimoine") A.push("Aucune plus-value n'est comptée : la valeur future d'un bien ne peut pas être garantie");
   } else H.push("Taxe foncière, charges et assurance habitation non comprises");
   for (const k in C) if (C[k] === undefined) delete C[k];
-  return { chiffres: C, hypotheses: H, alertes: A, bloque: "" };
+  return { chiffres: C, hypotheses: H, alertes: A, bloque: "", sim: locatif && s.loyer ? s : undefined };
 }
-if (typeof module === "object" && module.exports) module.exports = { analyser, verifications, loue, calculable }; else racine.BilanAnalyse = { analyser, verifications, loue, calculable };
+if (typeof module === "object" && module.exports) module.exports = { analyser, regimes, simulation, verifications, loue, calculable }; else racine.BilanAnalyse = { analyser, regimes, simulation, verifications, loue, calculable };
 })(typeof window === "undefined" ? {} : window);

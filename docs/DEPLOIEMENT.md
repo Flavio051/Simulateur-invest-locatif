@@ -151,6 +151,14 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - L'IA reçoit le prix médian des ventes de la commune, mais ne connaît ni les prix ni les loyers du quartier : un écart reste un indice.
 - Les conditions de Regroupe Immo (article 10) permettent qu'un assistant IA lise les données pour répondre à ses utilisateurs, si le fournisseur d'IA n'entraîne pas ses modèles avec. À revérifier avant l'ouverture au public et à chaque changement de fournisseur.
 
+### Expliquer une simulation et ses régimes fiscaux
+
+- Dans « Comparer les régimes », « Demander une explication » ouvre l'assistant avec la question prête. Rien ne part avant « Envoyer ».
+- Le navigateur envoie les chiffres de la simulation et la comparaison du simulateur (`analyse.js`, qui appelle `comparerRegimes`). Ni le nom de la simulation, ni l'adresse de l'annonce ne partent.
+- `_shared/regimes.ts` relit ces chiffres et fournit les règles de lecture. En SCI à l'IS, le cash-flow est celui de la société, après impôt sur les sociétés seulement. L'impôt de sortie (31,4 %) est compté à la revente, dans le gain total et le TRI. L'assistant doit le dire.
+- Quand une simulation vient de la même annonce, l'analyse du bien reprend son loyer. Un loyer saisi dans l'analyse garde la priorité, et l'écart est affiché.
+- Aucune table à ajouter. Redéployer `assistant` avant le site.
+
 ### Données officielles
 
 - `_shared/officiel.ts` lit trois services publics, gratuits et sans clé, quand on analyse un bien. Rien n'est enregistré. Il faut redéployer `trouver-biens` et `assistant` avant le site ; aucune table à ajouter.
