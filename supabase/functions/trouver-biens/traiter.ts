@@ -1,6 +1,6 @@
 // Recherche d'annonces chez le fournisseur, réservée aux comptes de test. Rien n'est enregistré.
 import { type Entree, estTesteur, passer } from "../_shared/porte.ts";
-import { sansCoordonnees } from "../_shared/annonce.ts";
+import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { chercher, ErreurCatalogue, lireFiche, parametres } from "../_shared/catalogue.ts";
 
 export interface Services extends Entree { testeurs: string[]; cle: string; appel?: typeof fetch }

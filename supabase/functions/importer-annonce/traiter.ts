@@ -1,6 +1,7 @@
 // Le déroulé d'une demande, sans dépendre de Supabase ni du modèle : tout passe par « Services », remplacé dans les tests.
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
-import { sansCoordonnees, verifier } from "../_shared/annonce.ts";
+import { verifier } from "../_shared/annonce.ts";
+import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import type { AnnonceCatalogue } from "../_shared/catalogue.ts";
 import { type Entree, Illisible, type Sortie, TropLong } from "./modele.ts";
 

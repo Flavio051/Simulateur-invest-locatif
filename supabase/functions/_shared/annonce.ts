@@ -79,13 +79,6 @@ Champs :
 
 observations : seulement s'il y a des photos. Décris ce qui se voit (sols, murs, cuisine, salle de bains, fenêtres, façade) et si des travaux semblent aucun, possible ou probable. Une photo ne montre ni l'état de l'électricité, de la plomberie, de la toiture ou de la structure, ni l'humidité cachée, l'amiante ou le plomb : n'en conclus rien.`;
 
-// Numéros de téléphone et adresses e-mail du vendeur : inutiles au calcul, donc jamais transmis au modèle.
-export function sansCoordonnees(t: string): string {
-  return t
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[e-mail retiré]")
-    .replace(/(?<![\d.,])(?:(?:\+|00)33[\s.\-]?(?:\(0\)[\s.\-]?)?|0)[1-9](?:[\s.\-]?\d{2}){4}(?!\d)/g, "[téléphone retiré]");
-}
-
 const plat = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`´]/g, "'").replace(/[«»"“”]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
 export function nombresDans(t: string): number[] {

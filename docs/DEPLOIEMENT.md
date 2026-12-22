@@ -47,7 +47,7 @@ Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
 Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publishable_…`). Une clé `sb_secret_…` n'a rien à faire dans ce fichier.
 
-`lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
+`importActif` passe à `true` une fois `importer-annonce` déployée et `ANTHROPIC_API_KEY` posée. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
 
 ## 5. Vérifier avant d'ouvrir au public
 
@@ -59,7 +59,7 @@ Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publisha
 ## « Trouver un investissement », en test
 
 - L'[essai immédiat](https://regroupe-immo.fr/conditions-api) de Regroupe Immo donne 1 000 annonces différentes pendant 30 jours. Une page de recherche en montre jusqu'à 20. La recherche marche sans clé Anthropic.
-- Le bouton est visible par tous une fois `catalogueActif` à `true`, mais le serveur refuse les comptes absents de `TESTEURS_CATALOGUE`.
+- Le site n'affiche la recherche qu'après une ouverture avec `?test=1` (`?test=0` la masque de nouveau). Ce n'est pas une protection : c'est le serveur qui refuse les comptes absents de `TESTEURS_CATALOGUE`.
 - Le DPE est filtré par notre serveur, page par page : Regroupe Immo n'a pas ce filtre.
 - Leurs conditions demandent d'effacer les données dans les 30 jours après la fin du contrat, simulations importées comprises.
 - N'ouvre pas la recherche au public sans avis juridique : l'éditeur du site répond de l'affichage des annonces.
@@ -75,4 +75,4 @@ on conflict (user_id) do update set formule = excluded.formule, fin = excluded.f
 
 ## Revenir en arrière
 
-Vide `supabaseUrl` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles.
+Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles.

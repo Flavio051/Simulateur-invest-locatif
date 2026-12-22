@@ -3378,7 +3378,7 @@ function ouvrirImport() {
     <textarea class="txt im-zone" rows="3" placeholder="Colle ici le texte de l'annonce (ou son lien)" aria-label="Texte ou lien de l'annonce"></textarea>
     <div class="im-a" style="margin-top:8px"><button type="button" class="btn primary" data-imp-coller>Coller l'annonce</button></div>
     <p class="msg im-msg" aria-live="polite"></p>`;
-  openModal(mHead("Importer une annonce") + `<p class="hint" style="margin-top:0">Prix, surface, DPE, charges et photos repris pour toi. Tu vérifies avant de valider.</p>` + (iaActif() ? `<p><button type="button" class="btn" data-ia-ouvrir>Importer une annonce avec l'IA</button>${window.BILAN_CONFIG.catalogueActif ? ` <button type="button" class="btn" data-tr-ouvrir>Trouver un investissement</button>` : ""}</p>` : "") + (desk ? `<div class="rt">Le plus rapide : le bouton 1 clic${ui.favoriOk ? ` <span class="pill info">installé</span>` : ""}</div><div class="fav">
+  openModal(mHead("Importer une annonce") + `<p class="hint" style="margin-top:0">Prix, surface, DPE, charges et photos repris pour toi. Tu vérifies avant de valider.</p>` + (iaActif() || catalogueActif() ? `<p>${iaActif() ? `<button type="button" class="btn" data-ia-ouvrir>Importer une annonce avec l'IA</button> ` : ""}${catalogueActif() ? `<button type="button" class="btn" data-tr-ouvrir>Trouver un investissement</button>` : ""}</p>` : "") + (desk ? `<div class="rt">Le plus rapide : le bouton 1 clic${ui.favoriOk ? ` <span class="pill info">installé</span>` : ""}</div><div class="fav">
       <div class="fav-s"><span class="fav-n">1</span><div><b>${ui.favoriOk ? "Ton bouton est dans tes favoris" : "Glisse ce bouton dans ta barre de favoris"}</b><a class="fav-btn" href="${esc(lienFavori())}" data-favori>⚡ Bilan Locatif</a><p class="hint">${ui.favoriOk ? "Tu l'as déjà utilisé : rien à refaire. Sur un autre navigateur, glisse-le à nouveau." : "À faire une seule fois. Barre de favoris cachée ? Ctrl + Maj + B (Cmd + Maj + B sur Mac)."}</p><p class="msg" id="fav-msg" aria-live="polite"></p></div></div>
       <div class="fav-s"><span class="fav-n">2</span><div><b>Ouvre une annonce</b><p class="hint">leboncoin, SeLoger, PAP, Bien'ici, Logic-Immo ou le site d'une agence.</p></div></div>
       <div class="fav-s"><span class="fav-n">3</span><div><b>Clique sur « ⚡ Bilan Locatif » dans tes favoris</b><p class="hint">Le simulateur s'ouvre avec les chiffres et les photos. Tu vérifies, tu valides.</p></div></div>
@@ -3507,7 +3507,8 @@ const REV_CH = [
   ["dpe", "DPE"], ["etat", "État du bien"], ["copro", "Charges de copropriété", "€ / an"], ["tf", "Taxe foncière", "€ / an"], ["loyer", "Loyer du locataire en place", "€ / mois"], ["travaux", "Travaux", "€"]];
 const ETATS_REV = [["neuf", "Neuf (VEFA)"], ["bon", "Ancien, bon état"], ["rafraichir", "Ancien, à rafraîchir"], ["renover", "Ancien, à rénover"], ["lourd", "Ancien, rénovation lourde"]];
 let REV = null;
-const iaActif = () => !!(window.BILAN_CONFIG && window.BILAN_CONFIG.supabaseUrl && window.BILAN_CONFIG.supabaseClePublique);
+const serveurActif = () => !!(window.BILAN_CONFIG && window.BILAN_CONFIG.supabaseUrl && window.BILAN_CONFIG.supabaseClePublique);
+const iaActif = () => serveurActif() && window.BILAN_CONFIG.importActif !== false, catalogueActif = () => serveurActif() && !!window.BILAN_CONFIG.catalogueActif;
 // Import avec l'IA : ce qui est estimé ou peu sûr n'est pas coché d'avance
 const revSur = c => c.src !== "ia" || (c.statut === "extrait" && c.confiance !== "faible" && c.autre == null);
 const revTag = c => c.src === "site" ? "annonce" : c.src !== "ia" ? "texte" : c.statut === "estime" ? "estimé" : revSur(c) ? "IA" : "à vérifier";
