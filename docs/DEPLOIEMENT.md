@@ -1,0 +1,78 @@
+# Mettre en service l'import avec l'IA
+
+Le site reste sur GitHub Pages. Seul l'appel à l'IA passe par un serveur Supabase, qui garde les clés et compte les analyses.
+
+## 1. Créer les comptes
+
+1. Un projet [Supabase](https://supabase.com/dashboard), dans une région de l'Union européenne.
+2. Une clé API Anthropic, dans la [console Claude](https://platform.claude.com/). Fixe-y aussi une limite de dépense mensuelle.
+
+Le modèle par défaut, Claude Opus 5.6, impose une conservation des données de 30 jours chez Anthropic.
+
+## 2. Régler la connexion par e-mail
+
+Dans Supabase, « Authentication » :
+
+- **URL Configuration** : mets `https://flavio051.github.io/Simulateur-invest-locatif/` en « Site URL » et dans « Redirect URLs ».
+- **SMTP** : branche ton propre service d'envoi. L'envoi intégré à Supabase est réservé aux essais.
+
+## 3. Déployer le serveur
+
+Avec la [CLI Supabase](https://supabase.com/docs/guides/cli), depuis la racine du dépôt :
+
+```bash
+supabase login
+supabase link --project-ref TA_REFERENCE
+supabase db push
+supabase secrets set --env-file supabase/.env
+supabase functions deploy importer-annonce trouver-biens
+```
+
+Sans ligne de commande : dans Supabase, « Project Settings » puis « Integrations », relie ce dépôt GitHub (« Working directory » : `.`) et active « Deploy to production ». Chaque fusion dans `main` déploie alors la base et les fonctions. Les clés se posent dans « Edge Functions » puis « Secrets ».
+
+`supabase/.env` se crée à partir de `supabase/.env.example`. Git l'ignore : ne l'ajoute jamais au dépôt.
+
+| Variable | Obligatoire | Rôle |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | oui | Clé de l'API Claude |
+| `ORIGINES_AUTORISEES` | oui | Sites autorisés à appeler le serveur, séparés par des virgules, sans chemin |
+| `MODELE_IA` | non | Modèle Claude, `claude-opus-5-6` par défaut |
+| `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, échecs compris, 30 par défaut |
+| `REGROUPE_IMMO_API_KEY` | non | Recherche d'annonces et lecture par lien |
+| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo, séparés par des virgules. Vide : personne |
+
+Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
+
+## 4. Activer le bouton sur le site
+
+Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publishable_…`). Une clé `sb_secret_…` n'a rien à faire dans ce fichier.
+
+`importActif` passe à `true` une fois `importer-annonce` déployée et `ANTHROPIC_API_KEY` posée. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
+
+## 5. Vérifier avant d'ouvrir au public
+
+- [ ] Connexion par e-mail depuis un ordinateur et un téléphone.
+- [ ] Une dizaine de vraies annonces : compare chaque chiffre avec la page d'origine.
+- [ ] Le coût réel, dans la table `analyses_ia` (`jetons_entree`, `jetons_sortie`).
+- [ ] Une politique de confidentialité en ligne : e-mail, contenu des annonces, Supabase et Anthropic comme sous-traitants.
+
+## « Trouver un investissement », en test
+
+- L'[essai immédiat](https://regroupe-immo.fr/conditions-api) de Regroupe Immo donne 1 000 annonces différentes pendant 30 jours. Une page de recherche en montre jusqu'à 20. La recherche marche sans clé Anthropic.
+- Le site n'affiche la recherche qu'après une ouverture avec `?test=1` (`?test=0` la masque de nouveau). Ce n'est pas une protection : c'est le serveur qui refuse les comptes absents de `TESTEURS_CATALOGUE`.
+- Le DPE est filtré par notre serveur, page par page : Regroupe Immo n'a pas ce filtre.
+- Leurs conditions demandent d'effacer les données dans les 30 jours après la fin du contrat, simulations importées comprises.
+- N'ouvre pas la recherche au public sans avis juridique : l'éditeur du site répond de l'affichage des annonces.
+
+## Quotas
+
+Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être facturée par Anthropic : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
+
+```sql
+insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')
+on conflict (user_id) do update set formule = excluded.formule, fin = excluded.fin;
+```
+
+## Revenir en arrière
+
+Mets `supabaseUrl` à `""` dans `config.js` : les boutons disparaissent. Les simulations déjà importées restent lisibles.

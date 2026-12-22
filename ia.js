@@ -1,0 +1,232 @@
+/* Import d'annonce avec l'IA et recherche de biens : fenêtre, connexion par e-mail, envoi au serveur, puis écran de vérification du simulateur.
+   Ne fait rien tant que config.js n'est pas rempli. Le moteur de calcul n'est jamais appelé d'ici. */
+(function (racine) {
+"use strict";
+const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js";
+const SUPABASE_SRI = "sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7";
+const CHIFFRES = ["prix", "agence", "surface", "copro", "tf", "loyer", "travaux"], CHOIX = ["typeBien", "dpe", "etat", "ville", "cp"], INFOS = ["pieces", "chambres", "etage", "annee", "ges", "ascenseur", "surfaceExterieure", "adresse"];
+const PHOTOS_MAX = 6, PDF_MAX = 5e6;
+
+/* Réunit la lecture classique (r) et celle de l'IA (rep). Les données fournies par le site gagnent toujours ; un désaccord est signalé. */
+function fusionner(r, rep) {
+  const C = rep.champs || {}, champs = Object.assign({}, r.champs), infos = Object.assign({}, r.infos);
+  for (const k of CHIFFRES.concat(CHOIX)) {
+    const x = C[k]; if (!x || (champs[k] && champs[k].src === "site")) continue;
+    const avant = champs[k], c = { v: x.valeur, src: "ia", statut: x.statut, confiance: x.confiance, origine: x.origine, citation: x.citation || "", note: x.note || "" };
+    if (avant && CHIFFRES.includes(k) && Math.abs(avant.v - x.valeur) > Math.max(1, Math.abs(x.valeur) * 0.005)) c.autre = avant.v;
+    champs[k] = c;
+  }
+  for (const k of INFOS) if (C[k] && infos[k] == null) infos[k] = C[k].valeur;
+  if (C.prixAffiche && C.agence && +C.agence.valeur > 0 && !infos.prixAffiche) infos.prixAffiche = C.prixAffiche.valeur;
+  return Object.assign({}, r, { champs, infos, observations: rep.observations || [], ia: true });
+}
+/* Une fiche du catalogue, prête pour l'écran de vérification : la description est lue par le lecteur classique, les données du fournisseur priment. */
+function depuisFiche(b, lireAnnonce, hoteDe) {
+  const lien = b.liens[0], url = lien ? lien.url : "", r = lireAnnonce({ url, host: hoteDe(url), texte: b.texte, titre: b.titre, photos: [] });
+  const C = r.champs, pose = (k, v) => { if (v != null && v !== "") C[k] = { v, src: "site" }; };
+  const net = C.prix && C.agence && C.agence.v > 0 && Math.abs(C.prix.v + C.agence.v - b.prix) <= b.prix * 0.005; // prix hors honoraires lu dans la description
+  if (!net) { pose("prix", b.prix); if (C.agence && C.agence.v > 0) delete C.agence; }
+  pose("surface", b.surface); pose("ville", b.ville); pose("dpe", b.dpe);
+  if (b.type === "appartement" || b.type === "maison") pose("typeBien", b.type); else delete C.typeBien;
+  if (b.pieces) r.infos.pieces = b.pieces;
+  if (net) r.infos.prixAffiche = b.prix;
+  return Object.assign(r, { site: r.site || (lien ? lien.site : ""), titre: b.titre, desc: b.description, photos: b.photos, publieLe: b.depuis || r.publieLe });
+}
+/* Paris, Lyon et Marseille : le code postal désigne un arrondissement, que la recherche connaît par son propre code */
+function arrondissement(cp) {
+  const n = +cp; if (cp === "75116") return "75116";
+  return n > 75000 && n <= 75020 ? String(n + 100) : n > 69000 && n <= 69009 ? String(n + 380) : n > 13000 && n <= 13016 ? String(n + 200) : "";
+}
+if (typeof module === "object" && module.exports) { module.exports = { fusionner, depuisFiche, arrondissement }; return; }
+
+const conf = racine.BILAN_CONFIG || {}, B = racine.BilanLocatif;
+if (!conf.supabaseUrl || !conf.supabaseClePublique || !B) return;
+const { esc } = B, $ = s => document.querySelector("#dialog " + s);
+const BROUILLON = "bilan-locatif-ia-texte";
+let client = null, fichiers = [], occupe = false, ouverture = 0;
+
+function charger() {
+  if (client) return client;
+  client = new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = SUPABASE_JS; s.integrity = SUPABASE_SRI; s.crossOrigin = "anonymous";
+    s.onload = () => ok(racine.supabase.createClient(conf.supabaseUrl, conf.supabaseClePublique)); s.onerror = () => { s.remove(); client = null; ko(new Error("reseau")); };
+    document.head.appendChild(s);
+  });
+  return client;
+}
+const session = async () => (await (await charger()).auth.getSession()).data.session;
+const lire = () => { try { return localStorage.getItem(BROUILLON) || ""; } catch (e) { return ""; } };
+const garder = t => { try { t ? localStorage.setItem(BROUILLON, t.slice(0, 30000)) : localStorage.removeItem(BROUILLON); } catch (e) {} };
+const dire = (t, err) => { const m = $(".ia-msg"); if (m) { m.className = "msg ia-msg" + (err ? " err" : ""); m.textContent = t; } };
+
+async function ouvrir() { await avecCompte("Importer une annonce avec l'IA", formulaire); }
+async function avecCompte(titre, suite) {
+  const n = ++ouverture;
+  B.openModal(B.mHead(titre) + `<p class="hint">Chargement…</p>`);
+  let s = null;
+  try { s = await session(); } catch (e) { if (n === ouverture) B.openModal(B.mHead(titre) + `<p class="msg err">Connexion impossible. Vérifie ton réseau, ou utilise le copier-coller classique.</p>`); return; }
+  if (n !== ouverture || document.querySelector("#modal").hidden) return;
+  s ? suite(s) : connexion(titre);
+}
+function connexion(titre) {
+  B.openModal(B.mHead(titre || "Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Entre ton e-mail : tu reçois un lien pour te connecter. Pas de mot de passe, et aucun compte Claude ou ChatGPT à avoir.</p>
+    <form data-ia-mail><label class="rt" for="ia-mail">Ton e-mail</label><input class="txt" id="ia-mail" type="email" autocomplete="email" required>
+    <p class="msg ia-msg" aria-live="polite"></p><div class="ctas"><button type="submit" class="btn primary">Recevoir le lien</button></div></form>
+    <p class="note">Le simulateur et le copier-coller classique restent gratuits et sans compte.</p>`);
+}
+function formulaire(s) {
+  fichiers = [];
+  B.openModal(B.mHead("Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Colle ${conf.lienActif ? "le lien ou le texte" : "le texte"} de l'annonce. Tu vérifies chaque chiffre avant de remplir le simulateur.</p>
+    <textarea class="txt" id="ia-texte" rows="6" placeholder="${conf.lienActif ? "Lien de l'annonce, ou texte copié depuis sa page" : "Sur l'annonce : tout sélectionner, copier, puis coller ici"}" aria-label="${conf.lienActif ? "Lien ou texte" : "Texte"} de l'annonce">${esc(lire())}</textarea>
+    <label class="rt" for="ia-fich" style="display:block;margin-top:12px">Photos ou PDF (facultatif)</label>
+    <input type="file" id="ia-fich" multiple accept="image/jpeg,image/png,image/webp,application/pdf"><p class="hint">Jusqu'à ${PHOTOS_MAX} photos et un PDF. L'IA décrit ce qui se voit, pas les défauts cachés.</p><ul class="ia-l" id="ia-liste"></ul>
+    <p class="msg ia-msg" aria-live="polite"></p>
+    <div class="ctas"><button type="button" class="btn primary" data-ia-go>Analyser avec l'IA</button></div>
+    <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA (Anthropic). Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
+}
+function listeFichiers() { $("#ia-liste").innerHTML = fichiers.map((f, i) => `<li>${esc(f.nom)} <button type="button" class="lnk" data-ia-oter="${i}">Retirer</button></li>`).join(""); }
+const base64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(b); });
+// Photo réduite avant l'envoi ; le passage par le canvas retire aussi la position GPS et les autres métadonnées
+async function reduire(f) {
+  const im = await createImageBitmap(f), k = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+  return base64(await new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error("photo")), "image/jpeg", 0.8)));
+}
+async function ajouter(liste) {
+  dire("");
+  for (const f of liste) {
+    const pdf = f.type === "application/pdf";
+    if (pdf && f.size > PDF_MAX) { dire("Ce PDF dépasse 5 Mo.", true); continue; }
+    if (pdf ? fichiers.some(x => x.pdf) : fichiers.filter(x => !x.pdf).length >= PHOTOS_MAX) { dire(pdf ? "Un seul PDF à la fois." : `${PHOTOS_MAX} photos au plus.`, true); continue; }
+    try { fichiers.push({ nom: f.name, pdf, data: pdf ? await base64(f) : await reduire(f) }); } catch (e) { dire(`« ${f.name} » n'a pas pu être lu.`, true); }
+  }
+  if ($("#ia-liste")) listeFichiers();
+}
+async function analyser() {
+  if (occupe) return;
+  const t = $("#ia-texte").value.trim(), lien = (t.match(/https?:\/\/[^\s<>"']+/) || [""])[0], seul = !!lien && t.replace(lien, "").trim().length < 40;
+  if (!t && !fichiers.length) return dire("Colle d'abord l'annonce, ou ajoute un fichier.", true);
+  if (seul && !conf.lienActif && !fichiers.length) return dire("Un lien ne suffit pas : ouvre l'annonce, copie toute la page et colle son texte ici.", true);
+  const n = ouverture, bouton = $("[data-ia-go]"); occupe = true; bouton.disabled = true; garder(t); dire("Lecture de l'annonce… Compte jusqu'à une minute avec des photos.");
+  try {
+    const s = await session(); if (!s) { occupe = false; return connexion(); }
+    const pdf = fichiers.find(x => x.pdf), q = await fetch(conf.supabaseUrl + "/functions/v1/importer-annonce", {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: conf.supabaseClePublique, Authorization: "Bearer " + s.access_token },
+      body: JSON.stringify({ texte: seul ? "" : t, url: lien, photos: fichiers.filter(x => !x.pdf).map(x => ({ type: "image/jpeg", data: x.data })), pdf: pdf ? pdf.data : null }) });
+    const rep = await q.json().catch(() => null);
+    if (n !== ouverture || !$("#ia-texte")) return; // fenêtre fermée entre-temps
+    if (!q.ok || !rep || !rep.champs) return dire(rep && rep.erreur && rep.erreur.message || "Le service ne répond pas. Réessaie dans un instant.", true);
+    const A = rep.annonce, texte = A ? A.texte : seul ? "" : t, url = lien;
+    const r = B.lireAnnonce({ url, host: B.hoteDe(url), texte, titre: A ? A.titre : "", photos: [] });
+    if (A) { r.photos = A.photos || []; r.publieLe = r.publieLe || A.publieLe; }
+    const f = fusionner(r, rep);
+    if (!Object.keys(f.champs).length) return dire("Aucune donnée d'annonce trouvée dans ce contenu.", true);
+    garder(""); fichiers = [];
+    B.ouvrirRevue(f);
+  } catch (e) { dire("Le service ne répond pas. Vérifie ton réseau et réessaie.", true); }
+  finally { occupe = false; bouton.disabled = false; }
+}
+/* ---------- Trouver un investissement (phase de test, comptes autorisés côté serveur) ---------- */
+const TROUVER = "Trouver un investissement";
+let rech = null, fiche = null;
+const erreurLieu = t => Object.assign(new Error(t), { dite: true });
+async function serveur(fonction, corps) {
+  const s = await session(); if (!s) { connexion(TROUVER); throw erreurLieu("Connecte-toi pour continuer."); }
+  const q = await fetch(conf.supabaseUrl + "/functions/v1/" + fonction, { method: "POST", headers: { "Content-Type": "application/json", apikey: conf.supabaseClePublique, Authorization: "Bearer " + s.access_token }, body: JSON.stringify(corps) });
+  const rep = await q.json().catch(() => null);
+  if (!q.ok || !rep) throw erreurLieu(rep && rep.erreur && rep.erreur.message || "Le service ne répond pas. Réessaie dans un instant.");
+  return rep;
+}
+async function lieu(t) {
+  t = t.trim();
+  if (/^(\d{2}|97\d|2[ab])$/i.test(t)) return { nom: "Département " + t.toUpperCase(), q: { departement: t.toUpperCase() } };
+  const cp = /^\d{5}$/.test(t), arr = cp && arrondissement(t); let L;
+  try {
+    const r = await fetch("https://geo.api.gouv.fr/communes?" + new URLSearchParams(Object.assign({ fields: "nom,code,centre,codeDepartement" }, cp ? { codePostal: t } : { nom: t, boost: "population", limit: "1" })));
+    if (!r.ok) throw 0; L = await r.json();
+  } catch (e) { throw erreurLieu("La recherche de commune ne répond pas. Réessaie, ou indique un numéro de département."); }
+  if (!L.length) throw erreurLieu("Commune introuvable. Vérifie l'orthographe ou le code postal.");
+  const c = L[0].centre && L[0].centre.coordinates;
+  return { nom: arr ? `${L[0].nom} (${t})` : L.length > 1 ? `${L.length} communes (${t})` : `${L[0].nom} (${L[0].codeDepartement})`, q: { communes: arr ? [arr] : L.map(x => x.code) }, centre: c };
+}
+function ecranTrouver() {
+  const f = rech ? rech.saisie : {}, champ = (id, lab, ex) => `<div><label for="tr-${id}">${lab}</label><input class="txt" id="tr-${id}" inputmode="decimal" maxlength="10" value="${esc(f[id] || "")}" placeholder="${ex}"></div>`;
+  const choix = (id, lab, L) => `<div><label for="tr-${id}">${lab}</label><select class="selbox" id="tr-${id}">${L.map(([v, t]) => `<option value="${v}"${f[id] === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
+  B.openModal(B.mHead(TROUVER) + `<form data-tr-form class="tr-f"><div class="tr-2"><label for="tr-lieu">Ville, code postal ou département</label><input class="txt" id="tr-lieu" required maxlength="80" value="${esc(f.lieu || "")}" placeholder="Reims, 51100 ou 51"></div>
+    ${choix("rayon", "Autour", [["", "Ce lieu seulement"], ["5", "5 km"], ["10", "10 km"], ["20", "20 km"], ["50", "50 km"]])}${choix("type", "Type de bien", [["", "Tous"], ["appartement", "Appartement"], ["maison", "Maison"], ["immeuble", "Immeuble"]])}
+    ${champ("prixMin", "Prix minimum (€)", "")}${champ("prixMax", "Prix maximum (€)", "")}${champ("surfaceMin", "Surface minimum (m²)", "")}${champ("surfaceMax", "Surface maximum (m²)", "")}${champ("piecesMin", "Pièces minimum", "")}
+    ${choix("dpe", "DPE", [["", "Tous"]].concat("BCDEF".split("").map(l => [l, l + " ou mieux"])))}
+    <div class="ctas tr-2"><button type="submit" class="btn primary">Chercher</button></div></form><p class="msg ia-msg" aria-live="polite"></p><div id="tr-res"></div>
+    <p class="note">Annonces fournies par Regroupe Immo, sans viager, enchères, résidences gérées ni biens sous compromis. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
+  if (rech && rech.biens) afficher();
+}
+function afficher() {
+  const z = $("#tr-res"); if (!z) return; const R = rech, n = R.biens.length;
+  const tete = n ? `${B.plural(n, "bien")}${R.dpe ? ` avec un DPE ${R.dpe} ou mieux, parmi ${B.plural(R.lus, "annonce")}` : R.total > n ? ` sur ${R.plafonne ? "plus de " : ""}${B.nf(0).format(R.total)}` : ""}` : R.suite ? "Aucun bien sur ces premières annonces" : "Aucun bien ne correspond";
+  z.innerHTML = `<p class="hint">${esc(R.nom)} : ${tete}.</p>` + R.biens.map((b, i) => `<article class="tr-b">${b.photo ? `<img class="tr-p" src="${esc(b.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="tr-p">Sans photo</div>`}<div><h3>${esc(b.titre)}</h3>
+    <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p><p>${esc([b.ville, b.surface ? B.nf(1).format(b.surface) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : ""].filter(Boolean).join(" · "))}</p>
+    <p class="hint">${esc([b.sources.join(", "), B.jourLabel(b.depuis)].filter(Boolean).join(" · "))}</p><div class="ctas"><button type="button" class="btn sm" data-tr-voir="${i}">Voir et simuler</button></div></div></article>`).join("") + (R.suite ? `<div class="ctas"><button type="button" class="btn" data-tr-suite>Voir la suite</button></div>` : "");
+}
+async function chercherBiens(suite) {
+  if (occupe) return; occupe = true;
+  const n = ouverture, b = suite ? $("[data-tr-suite]") : $("[data-tr-form] [type=submit]"); b.disabled = true; dire("Recherche…");
+  try {
+    if (!suite) {
+      const v = id => $("#tr-" + id).value.trim(), nb = id => { const x = parseFloat(v(id).replace(/\s/g, "").replace(",", ".")); return x > 0 ? x : undefined; }, saisie = {};
+      for (const k of ["lieu", "rayon", "type", "prixMin", "prixMax", "surfaceMin", "surfaceMax", "piecesMin", "dpe"]) saisie[k] = v(k);
+      if (nb("prixMin") > nb("prixMax") || nb("surfaceMin") > nb("surfaceMax")) throw erreurLieu("Un minimum dépasse son maximum.");
+      if (saisie.rayon && /^(\d{2}|97\d|2[ab])$/i.test(saisie.lieu)) throw erreurLieu("Pour chercher autour, indique une ville ou un code postal.");
+      const l = await lieu(saisie.lieu), autour = saisie.rayon && l.centre;
+      const q = Object.assign({}, autour ? { lon: l.centre[0], lat: l.centre[1], rayonKm: +saisie.rayon } : l.q, { type: saisie.type || undefined, prixMin: nb("prixMin"), prixMax: nb("prixMax"), surfaceMin: nb("surfaceMin"), surfaceMax: nb("surfaceMax"), piecesMin: nb("piecesMin"), dpe: saisie.dpe || undefined });
+      const r = await serveur("trouver-biens", q);
+      rech = { saisie, q, nom: l.nom + (autour ? ` et ${saisie.rayon} km autour` : ""), dpe: saisie.dpe, biens: r.biens, lus: r.lus, total: r.total, plafonne: r.plafonne, suite: r.suite };
+    } else {
+      const r = await serveur("trouver-biens", Object.assign({}, rech.q, { suite: rech.suite }));
+      rech.biens = rech.biens.concat(r.biens.filter(x => !rech.biens.some(y => y.id === x.id))); rech.lus += r.lus; rech.suite = r.suite;
+    }
+    if (n === ouverture) { dire(""); afficher(); }
+  } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Vérifie ton réseau et réessaie.", true); }
+  finally { occupe = false; b.disabled = false; }
+}
+async function voirBien(i) {
+  if (occupe) return; occupe = true; dire("Lecture de l'annonce…");
+  const n = ouverture;
+  try {
+    const { bien: b } = await serveur("trouver-biens", { id: rech.biens[i].id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b;
+    B.openModal(B.mHead(b.titre) + (b.photos[0] ? `<img src="${esc(b.photos[0])}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:280px;object-fit:cover;border-radius:12px">` : "") + `<p><b>${B.eur(b.prix)}</b> · ${esc(b.ville)}${b.surface ? ` · ${B.nf(1).format(b.surface)} m²` : ""} ${B.dpeBadge(b.dpe)}</p>${b.retire ? `<p class="msg err">Ce bien n'est plus en vente.</p>` : ""}
+      <div class="tr-d">${esc(b.description || "Pas de description.")}</div>
+      <div class="ctas"><button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button><button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button><button type="button" class="btn" data-tr-ouvrir>Retour aux résultats</button></div>
+      <p class="note">Annonce d'origine : ${b.liens.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(", ") || "lien non fourni"}. « Simuler » n'utilise pas d'analyse IA : tu vérifies les chiffres, puis le simulateur calcule.</p>`, { large: true });
+  } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Réessaie.", true); }
+  finally { occupe = false; }
+}
+if (conf.catalogueActif) for (const b of document.querySelectorAll("[data-tr-ouvrir]")) b.hidden = false;
+document.addEventListener("click", async e => {
+  const c = s => e.target.closest && e.target.closest(s);
+  if (c("[data-ia-ouvrir]")) ouvrir();
+  else if (c("[data-tr-ouvrir]")) avecCompte(TROUVER, ecranTrouver);
+  else if (c("[data-tr-suite]")) chercherBiens(true);
+  else if (c("[data-tr-voir]")) voirBien(+c("[data-tr-voir]").dataset.trVoir);
+  else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe));
+  else if (c("[data-tr-ia]")) { garder((fiche.liens[0] ? fiche.liens[0].url + "\n" : "") + fiche.texte); ouvrir(); }
+  else if (c("[data-ia-go]")) analyser();
+  else if (c("[data-ia-oter]")) { fichiers.splice(+c("[data-ia-oter]").dataset.iaOter, 1); listeFichiers(); }
+  else if (c("[data-ia-sortir]")) { await (await charger()).auth.signOut({ scope: "local" }); connexion(); }
+});
+document.addEventListener("change", e => { if (e.target.id === "ia-fich") { ajouter(Array.from(e.target.files)); e.target.value = ""; } });
+document.addEventListener("submit", async e => {
+  if (e.target.matches("[data-tr-form]")) { e.preventDefault(); return chercherBiens(false); }
+  if (!e.target.matches("[data-ia-mail]")) return;
+  e.preventDefault(); const b = e.target.querySelector("button"), email = $("#ia-mail").value.trim(); b.disabled = true;
+  try {
+    const { error } = await (await charger()).auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+    dire(error ? (error.status === 429 ? "Trop de demandes : réessaie dans quelques minutes." : "Le lien n'a pas pu être envoyé. Vérifie l'adresse.") : "Lien envoyé. Ouvre-le sur cet appareil : tu reviendras ici connecté.", !!error);
+  } catch (x) { dire("Connexion impossible. Vérifie ton réseau.", true); }
+  b.disabled = false;
+});
+// Retour depuis le lien reçu par e-mail
+if (/[#&](access_token|error_description)=/.test(location.hash)) {
+  const echec = /error_description=/.test(location.hash);
+  charger().then(c => c.auth.getSession()).then(() => { if (echec) B.toast("Ce lien de connexion a expiré : demandes-en un nouveau."); history.replaceState(null, "", location.pathname + location.search); ouvrir(); }).catch(() => {});
+}
+})(typeof window === "undefined" ? {} : window);

@@ -24,6 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="config.js"></script>
 </head>
 <body>
 <style>
@@ -843,6 +844,7 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
 .rv-c input{margin-top:2px;width:16px;height:16px;accent-color:var(--accent);flex:none}
 .rv-c small{display:block;font-weight:400;font-size:12px;color:var(--muted);line-height:1.4;margin-top:1px}
 .rv-r:has(input[type=checkbox]:not(:checked)) .rv-i,.rv-r:has(input[type=checkbox]:not(:checked)) .rv-l{opacity:.4}
+.ia-l{margin:6px 0 0;padding-left:18px;font-size:13px}
 .rv-i{display:flex;align-items:center;gap:6px}
 .rv-i .txt,.rv-i .selbox{margin:0;padding:6px 9px;font-variant-numeric:tabular-nums}
 .rv-i .selbox{padding-right:28px}
@@ -850,6 +852,18 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
 .rv-l{justify-self:end;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:2px 7px;white-space:nowrap}
 .rv-l.s-site{background:var(--accent-soft);color:var(--accent-ink)}
 .rv-l.s-texte{background:var(--warn-soft);color:var(--warn)}
+@media (min-width:761px){.rv.ia .rv-r{grid-template-columns:minmax(0,1fr) minmax(130px,190px) 82px}}
+.tr-f{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.tr-f .tr-2{grid-column:1/-1}
+.tr-f label{font-size:13px;font-weight:500}
+.tr-b{display:grid;grid-template-columns:132px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.tr-b h3{margin:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.tr-b p{margin:3px 0 0;font-size:13px}
+.tr-p{width:132px;height:99px;border-radius:9px;object-fit:cover;background:var(--line);display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.tr-d{white-space:pre-line;font-size:13.5px;max-height:260px;overflow:auto;overflow-wrap:anywhere}
+@media (max-width:480px){.tr-b{grid-template-columns:96px 1fr}.tr-p{width:96px;height:80px}}
+.rv-l.s-ia{background:var(--pos-soft);color:var(--pos)}
+.rv-l.s-doute{background:var(--neg-soft);color:var(--neg)}
 .hint .rv-l{display:inline-block;vertical-align:1px}
 .rv-cible{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;font-size:13.5px;font-weight:600}
 .rv-cible label{display:inline-flex;gap:7px;align-items:center;cursor:pointer}
@@ -926,6 +940,7 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
     <div class="simname"><input id="sim-name" type="text" aria-label="Nom de la simulation" maxlength="80"><svg aria-hidden="true"><use href="#i-pen"/></svg></div>
     <div class="actions">
       <button type="button" class="btn primary" id="btn-imp"><svg><use href="#i-bolt"/></svg>Importer une annonce</button>
+      <button type="button" class="btn" data-tr-ouvrir hidden><svg><use href="#i-pin"/></svg>Trouver un bien</button>
       <button type="button" class="btn" id="btn-sims"><svg><use href="#i-list"/></svg>Mes simulations</button>
       <button type="button" class="btn" id="btn-new"><svg><use href="#i-plus"/></svg>Nouvelle</button>
       <button type="button" class="btn" id="btn-dup"><svg><use href="#i-copy"/></svg>Dupliquer</button>
@@ -3036,6 +3051,7 @@ function act(a) {
   if (a === "ann-favori") return ouvrirImport();
   if (a === "ann-retirer") return retirerAnnonce();
   if (a === "ann-desc") return ouvrirDescription();
+  if (a === "ann-sources") return ouvrirSources();
   if (a === "prix-equi") { const pe = prixEquilibre(); if (pe && pe.v != null) { S.variationPrix = pe.v; calc(); renderForm(); update(); toast(`Prix testé : ${eur(X.prix)}. C'est le prix à viser pour qu'il se paie seul.`); } return; }
   if (a === "prix-reset") { S.variationPrix = 0; calc(); renderForm(); update(); return; }
   if (a === "offre") return ouvrirOffre();
@@ -3265,7 +3281,10 @@ function annoncePropre(a) {
   if (a.champs && typeof a.champs === "object") for (const [k, v] of Object.entries(a.champs)) if (/^[a-z]+(\.v)?$/i.test(k) && v !== null && v !== "" && Number.isFinite(+v)) champs[k] = +v;
   if (a.infos && typeof a.infos === "object") for (const [k, v] of Object.entries(a.infos)) if (/^[a-z]+$/i.test(k) && (["number", "boolean"].includes(typeof v) || (typeof v === "string" && v.length < 80))) infos[k] = v;
   const date = v => { const d = Date.parse(v); return Number.isFinite(d) ? new Date(d).toISOString() : null; };
-  return { url: /^https?:\/\//.test(a.url || "") ? str(a.url, 600) : "", site: str(a.site, 40), titre: str(a.titre, 140), desc: str(a.desc, 3000),
+  // Import avec l'IA : d'où vient chaque valeur validée (absent des annonces importées autrement)
+  const sources = (Array.isArray(a.sources) ? a.sources : []).slice(0, 20).filter(x => x && /^[a-z]{2,10}$/i.test(x.k)).map(x => ({ k: x.k, v: typeof x.v === "number" ? x.v : str(x.v, 80), lu: typeof x.lu === "number" ? x.lu : str(x.lu, 80),
+    src: str(x.src, 10), statut: str(x.statut, 10), confiance: str(x.confiance, 10), citation: str(x.citation, 200) }));
+  return { ...(sources.length ? { sources } : {}), url: /^https?:\/\//.test(a.url || "") ? str(a.url, 600) : "", site: str(a.site, 40), titre: str(a.titre, 140), desc: str(a.desc, 3000),
     photos: (Array.isArray(a.photos) ? a.photos : []).filter(u => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 20).map(u => u.slice(0, 500)),
     publieLe: date(a.publieLe), modifieLe: date(a.modifieLe), le: date(a.le), infos, champs };
 }
@@ -3283,7 +3302,7 @@ function ficheHTML() {
   const I = A.infos || {}, ph = A.photos || [];
   const j = joursEnLigne(A.publieLe);
   const chips = [X.surface > 0 ? nf(1).format(X.surface) + " m²" : "", I.pieces ? plural(I.pieces, "pièce") : "", I.chambres ? plural(I.chambres, "chambre") : "",
-    I.etage != null ? etageTxt(I.etage) + (I.ascenseur === true ? " avec ascenseur" : I.ascenseur === false && I.etage > 1 ? " sans ascenseur" : "") : "", I.annee ? "Construit en " + I.annee : "",
+    I.etage != null ? etageTxt(I.etage) + (I.ascenseur === true ? " avec ascenseur" : I.ascenseur === false && I.etage > 1 ? " sans ascenseur" : "") : "", I.annee ? "Construit en " + I.annee : "", I.surfaceExterieure ? "Extérieur " + nf(1).format(I.surfaceExterieure) + " m²" : "",
     I.meuble ? "Meublé" : "", I.venduLoue ? "Vendu loué" : ""].filter(Boolean);
   const pm2 = X.surface > 0 && X.prixAffiche > 0 ? eur(X.prixAffiche / X.surface) + " / m²" : "";
   return `<div class="fiche">
@@ -3292,17 +3311,17 @@ function ficheHTML() {
     <div class="fiche-b">
       <div class="fiche-src"><span>${esc(A.site || "Annonce")}</span>${A.publieLe ? `<span>· ${jourLabel(A.publieLe)}</span>` : ""}${j != null && j >= 60 ? `<button type="button" class="pill attention tip" data-tip="${esc(`Annonce en ligne depuis ${j} jours : le vendeur est souvent plus ouvert à la négociation. Teste une offre plus basse avec « Variation du prix ».`)}">Négociable ?</button>` : ""}${I.baisse ? `<span class="pill info">Prix en baisse</span>` : ""}</div>
       <h3 class="fiche-t">${esc(A.titre || "Mon bien")}</h3>
-      <div class="fiche-l">${esc([S.ville, I.quartier].filter(Boolean).join(" · "))}${pm2 ? `<span class="fiche-pm">${pm2}</span>` : ""}</div>
+      <div class="fiche-l">${esc([I.adresse, S.ville, I.quartier].filter(Boolean).join(" · "))}${pm2 ? `<span class="fiche-pm">${pm2}</span>` : ""}</div>
       <div class="fiche-v" data-live="verdict">${verdictHTML()}</div>
       <div class="fiche-c">${dpeBadge(X.dpe)}${I.ges ? dpeBadge(I.ges, "GES") : ""}${chips.map(c => `<span>${esc(c)}</span>`).join("")}</div>
-      <div class="fiche-a">${/^https?:\/\//.test(A.url || "") ? `<a class="btn sm" href="${esc(A.url)}" target="_blank" rel="noopener noreferrer">Voir l'annonce<span aria-hidden="true"> ↗</span></a>` : ""}${A.desc ? `<button type="button" class="btn sm" data-act="ann-desc">Description</button>` : ""}<button type="button" class="lnk" data-act="ann-retirer">Retirer l'annonce</button></div>
+      <div class="fiche-a">${/^https?:\/\//.test(A.url || "") ? `<a class="btn sm" href="${esc(A.url)}" target="_blank" rel="noopener noreferrer">Voir l'annonce<span aria-hidden="true"> ↗</span></a>` : ""}${A.desc ? `<button type="button" class="btn sm" data-act="ann-desc">Description</button>` : ""}${A.sources ? `<button type="button" class="btn sm" data-act="ann-sources">Sources</button>` : ""}<button type="button" class="lnk" data-act="ann-retirer">Retirer l'annonce</button></div>
     </div></div>`;
 }
 function importerHTML() {
   return `<div class="importer">
     <div class="im-h"><span class="im-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M13.2 2.5 4.8 13.1c-.4.5 0 1.2.6 1.2h5.1l-1.2 7c-.1.7.8 1.1 1.2.5l8.4-10.6c.4-.5 0-1.2-.6-1.2h-5.1l1.2-7c.1-.7-.8-1.1-1.2-.5Z"/></svg></span><div><b>Colle une annonce, on remplit le reste</b><span>Prix, surface, DPE, charges et photos en quelques secondes. Tu vérifies avant de valider.</span></div></div>
     <textarea class="txt im-zone" id="im-zone" rows="2" placeholder="Colle ici le texte de l'annonce (ou son lien)" aria-label="Texte ou lien de l'annonce"></textarea>
-    <div class="im-a"><button type="button" class="btn sm primary" data-act="ann-coller">Coller l'annonce</button><button type="button" class="btn sm" data-act="ann-favori">${mob() ? "Comment faire ?" : ui.favoriOk ? "Mon bouton 1 clic" : "Installer le bouton 1 clic"}</button></div>
+    <div class="im-a"><button type="button" class="btn sm primary" data-act="ann-coller">Coller l'annonce</button><button type="button" class="btn sm" data-act="ann-favori">${mob() ? "Comment faire ?" : ui.favoriOk ? "Mon bouton 1 clic" : "Installer le bouton 1 clic"}</button>${iaActif() ? `<button type="button" class="btn sm" data-ia-ouvrir>Importer avec l'IA</button>` : ""}</div>
     <p class="msg im-msg" id="im-msg" aria-live="polite"></p>
     <p class="im-sites">leboncoin · SeLoger · PAP · Bien'ici · Logic-Immo · sites d'agences</p>
   </div>`;
@@ -3359,7 +3378,7 @@ function ouvrirImport() {
     <textarea class="txt im-zone" rows="3" placeholder="Colle ici le texte de l'annonce (ou son lien)" aria-label="Texte ou lien de l'annonce"></textarea>
     <div class="im-a" style="margin-top:8px"><button type="button" class="btn primary" data-imp-coller>Coller l'annonce</button></div>
     <p class="msg im-msg" aria-live="polite"></p>`;
-  openModal(mHead("Importer une annonce") + `<p class="hint" style="margin-top:0">Prix, surface, DPE, charges et photos repris pour toi. Tu vérifies avant de valider.</p>` + (desk ? `<div class="rt">Le plus rapide : le bouton 1 clic${ui.favoriOk ? ` <span class="pill info">installé</span>` : ""}</div><div class="fav">
+  openModal(mHead("Importer une annonce") + `<p class="hint" style="margin-top:0">Prix, surface, DPE, charges et photos repris pour toi. Tu vérifies avant de valider.</p>` + (iaActif() || catalogueActif() ? `<p>${iaActif() ? `<button type="button" class="btn" data-ia-ouvrir>Importer une annonce avec l'IA</button> ` : ""}${catalogueActif() ? `<button type="button" class="btn" data-tr-ouvrir>Trouver un investissement</button>` : ""}</p>` : "") + (desk ? `<div class="rt">Le plus rapide : le bouton 1 clic${ui.favoriOk ? ` <span class="pill info">installé</span>` : ""}</div><div class="fav">
       <div class="fav-s"><span class="fav-n">1</span><div><b>${ui.favoriOk ? "Ton bouton est dans tes favoris" : "Glisse ce bouton dans ta barre de favoris"}</b><a class="fav-btn" href="${esc(lienFavori())}" data-favori>⚡ Bilan Locatif</a><p class="hint">${ui.favoriOk ? "Tu l'as déjà utilisé : rien à refaire. Sur un autre navigateur, glisse-le à nouveau." : "À faire une seule fois. Barre de favoris cachée ? Ctrl + Maj + B (Cmd + Maj + B sur Mac)."}</p><p class="msg" id="fav-msg" aria-live="polite"></p></div></div>
       <div class="fav-s"><span class="fav-n">2</span><div><b>Ouvre une annonce</b><p class="hint">leboncoin, SeLoger, PAP, Bien'ici, Logic-Immo ou le site d'une agence.</p></div></div>
       <div class="fav-s"><span class="fav-n">3</span><div><b>Clique sur « ⚡ Bilan Locatif » dans tes favoris</b><p class="hint">Le simulateur s'ouvre avec les chiffres et les photos. Tu vérifies, tu valides.</p></div></div>
@@ -3485,9 +3504,15 @@ function equiTxt() {
 }
 const REV_CH = [
   ["prix", "Prix d'achat", "€"], ["agence", "Honoraires d'agence à ta charge", "€"], ["surface", "Surface habitable", "m²"], ["typeBien", "Type de bien"], ["ville", "Ville"], ["cp", "Code postal"],
-  ["dpe", "DPE"], ["etat", "État du bien"], ["copro", "Charges de copropriété", "€ / an"], ["tf", "Taxe foncière", "€ / an"], ["loyer", "Loyer du locataire en place", "€ / mois"]];
+  ["dpe", "DPE"], ["etat", "État du bien"], ["copro", "Charges de copropriété", "€ / an"], ["tf", "Taxe foncière", "€ / an"], ["loyer", "Loyer du locataire en place", "€ / mois"], ["travaux", "Travaux", "€"]];
 const ETATS_REV = [["neuf", "Neuf (VEFA)"], ["bon", "Ancien, bon état"], ["rafraichir", "Ancien, à rafraîchir"], ["renover", "Ancien, à rénover"], ["lourd", "Ancien, rénovation lourde"]];
 let REV = null;
+const serveurActif = () => !!(window.BILAN_CONFIG && window.BILAN_CONFIG.supabaseUrl && window.BILAN_CONFIG.supabaseClePublique);
+const iaActif = () => serveurActif() && window.BILAN_CONFIG.importActif !== false, catalogueActif = () => serveurActif() && !!window.BILAN_CONFIG.catalogueActif;
+// Import avec l'IA : ce qui est estimé ou peu sûr n'est pas coché d'avance
+const revSur = c => c.src !== "ia" || (c.statut === "extrait" && c.confiance !== "faible" && c.autre == null);
+const revTag = c => c.src === "site" ? "annonce" : c.src !== "ia" ? "texte" : c.statut === "estime" ? "estimé" : revSur(c) ? "IA" : "à vérifier";
+const revCite = (k, c) => [c.note, c.autre != null ? `La lecture classique trouve ${fmtIn(c.autre, 2)} : compare avec l'annonce.` : "", c.citation ? (c.origine === "photo" ? "Photo : " : c.origine === "pdf" ? "PDF : " : "") + `« ${c.citation} »` : ""].filter(Boolean).join(" ");
 function revNote(k, c, r) {
   const I = r.infos;
   if (k === "prix" && c.note === "hors honoraires" && I.prixAffiche) return `Affiché ${eur(I.prixAffiche)} honoraires compris : on les sépare, car les frais de notaire se calculent sans eux.`;
@@ -3515,8 +3540,9 @@ function ouvrirRevue(r) {
   openModal(mHead("Voilà ce qu'on a trouvé") +
     `<div class="rv-top">${ph.length ? `<div class="rv-ph">${ph.slice(0, 6).map((u, i) => `<img src="${esc(u)}" alt="" loading="${i < 3 ? "eager" : "lazy"}" referrerpolicy="no-referrer">`).join("")}${ph.length > 6 ? `<span>+${ph.length - 6}</span>` : ""}</div>` : ""}
       <div class="rv-t"><b>${esc(r.titre || "Annonce")}</b><span>${esc([r.site, r.publieLe ? jourLabel(r.publieLe) : ""].filter(Boolean).join(" · "))}${ph.length ? " · " + plural(ph.length, "photo") : ""}</span></div></div>
-    <p class="hint" style="margin:10px 0 4px">Vérifie chaque chiffre : décoche ce qui est faux, corrige si besoin. <span class="rv-l s-site">annonce</span> : donnée du site ; <span class="rv-l s-texte">texte</span> : lu dans la description.</p>
-    <div class="rv">${ch.map(([k, lab, u]) => { const c = r.champs[k], note = revNote(k, c, r); return `<div class="rv-r"><label class="rv-c"><input type="checkbox" data-rv-on="${k}" checked><span>${esc(lab)}${note ? `<small>${esc(note)}</small>` : ""}</span></label><div class="rv-i">${revInput(k, c)}${u ? `<span class="u">${esc(u)}</span>` : ""}</div><span class="rv-l s-${c.src}">${c.src === "site" ? "annonce" : "texte"}</span></div>`; }).join("")}</div>
+    <p class="hint" style="margin:10px 0 4px">Vérifie chaque chiffre : décoche ce qui est faux, corrige si besoin. <span class="rv-l s-site">annonce</span> : donnée du site ; <span class="rv-l s-texte">texte</span> : lu dans la description.${r.ia ? ` <span class="rv-l s-ia">IA</span> : lu par l'IA, avec le passage cité. Ce qui est <span class="rv-l s-doute">estimé</span> ou <span class="rv-l s-doute">à vérifier</span> n'est pas coché.` : ""}</p>
+    <div class="rv${r.ia ? " ia" : ""}">${ch.map(([k, lab, u]) => { const c = r.champs[k], note = c.src === "ia" ? revCite(k, c) : revNote(k, c, r); return `<div class="rv-r"><label class="rv-c"><input type="checkbox" data-rv-on="${k}"${revSur(c) ? " checked" : ""}><span>${esc(lab)}${note ? `<small>${esc(note)}</small>` : ""}</span></label><div class="rv-i">${revInput(k, c)}${u ? `<span class="u">${esc(u)}</span>` : ""}</div><span class="rv-l s-${c.src}${revSur(c) ? "" : " s-doute"}">${revTag(c)}</span></div>`; }).join("")}</div>
+    ${r.observations && r.observations.length ? `<div class="rt" style="margin-top:12px">Ce qui se voit sur les photos</div><div class="list">${r.observations.map(o => `<div class="r"><span><b>${esc(o.element)}</b> : ${esc(o.constat)}</span><b>${o.travaux === "probable" ? "Travaux probables" : o.travaux === "possible" ? "Travaux possibles" : "Rien d'apparent"}</b></div>`).join("")}</div><p class="hint">Une photo ne montre pas l'électricité, la plomberie, la toiture ou l'humidité : fais vérifier en visite.</p>` : ""}
     ${manque.length ? `<p class="note" style="margin-top:12px"><b>Pas dans l'annonce :</b> ${esc(manque.join(", "))}. ${r.champs.loyer ? "" : "Pour le loyer, le simulateur te donne juste après le loyer d'équilibre et les annonces de location comparables."}</p>` : ""}
     ${vide ? "" : `<div class="rv-cible" role="radiogroup" aria-label="Où mettre ces chiffres"><label><input type="radio" name="rv-cible" value="nouvelle" checked> Nouvelle simulation</label><label><input type="radio" name="rv-cible" value="actuelle"> Mettre à jour « ${esc(S.name)} »</label></div>`}
     <div class="ctas"><button type="button" class="btn primary" data-rv-ok>Remplir le simulateur</button><button type="button" class="btn" data-rv-non>Annuler</button></div>`);
@@ -3548,11 +3574,12 @@ function appliquerRevue() {
   if ("copro" in c) S.copro = { mode: "an", v: c.copro };
   if ("tf" in c) S.tf = { mode: "an", v: c.tf };
   if ("loyer" in c) S.loyer = c.loyer;
+  if ("travaux" in c) S.travaux = c.travaux;
   if (("copro" in c || "tf" in c) && S.mode === "rapide") S.mode = "complet"; // les vraies charges ne servent qu'en simulation complète
   S.name = nomAnnonce(r, c);
   const champs = {};
-  for (const [k, sk] of [["prix", "prix"], ["agence", "agence"], ["surface", "surface"], ["copro", "copro.v"], ["tf", "tf.v"], ["loyer", "loyer"]]) if (k in c) champs[sk] = c[k];
-  S.annonce = annoncePropre({ url: r.url, site: r.site, titre: r.titre, desc: r.desc, photos: r.photos, publieLe: r.publieLe, modifieLe: r.modifieLe, le: new Date().toISOString(), infos: r.infos, champs });
+  for (const [k, sk] of [["prix", "prix"], ["agence", "agence"], ["surface", "surface"], ["copro", "copro.v"], ["tf", "tf.v"], ["loyer", "loyer"], ["travaux", "travaux"]]) if (k in c) champs[sk] = c[k];
+  S.annonce = annoncePropre({ url: r.url, site: r.site, titre: r.titre, desc: r.desc, photos: r.photos, publieLe: r.publieLe, modifieLe: r.modifieLe, le: new Date().toISOString(), infos: r.infos, champs, sources: r.ia ? Object.keys(c).map(k => ({ k, v: c[k], lu: r.champs[k].v, src: r.champs[k].src, statut: r.champs[k].statut, confiance: r.champs[k].confiance, citation: r.champs[k].citation })) : null });
   REV = null; ui.section = "bien";
   calc(); fullRender(); flush();
   $("#form").scrollTop = 0; window.scrollTo(0, 0);
@@ -3563,6 +3590,11 @@ function appliquerRevue() {
 function ouvrirDescription() {
   const A = S.annonce; if (!A) return;
   openModal(mHead(A.titre || "Description") + `<div class="desc-ann">${esc(A.desc)}</div>${A.url ? `<div class="ctas"><a class="btn" href="${esc(A.url)}" target="_blank" rel="noopener noreferrer">Voir l'annonce ↗</a></div>` : ""}`);
+}
+function ouvrirSources() {
+  const A = S.annonce; if (!A || !A.sources) return;
+  openModal(mHead("D'où viennent ces chiffres") + `<p class="hint" style="margin-top:0">Valeurs que tu as validées à l'import${A.le ? " du " + new Date(A.le).toLocaleDateString("fr-FR") : ""}. Une valeur changée ensuite dans le simulateur n'est pas reprise ici.</p>
+    <div class="list">${A.sources.filter(x => REV_CH.some(([k]) => k === x.k)).map(x => { const [, lab, u] = REV_CH.find(([k]) => k === x.k), t = v => typeof v === "number" ? fmtIn(v, 2) + (u ? " " + u : "") : v; return `<div class="r"><span><b>${esc(lab)}</b><br>${esc(x.v !== x.lu ? `Corrigé par toi (lu : ${t(x.lu)}).` : x.statut === "estime" ? "Estimé par l'IA, validé par toi." : x.src === "ia" ? "Extrait par l'IA, vérifié par toi." : "Lu dans l'annonce, vérifié par toi.")}${x.citation ? ` « ${esc(x.citation)} »` : ""}</span><b>${esc(t(x.v))}</b></div>`; }).join("")}</div>`);
 }
 function retirerAnnonce() { S.annonce = null; calc(); renderForm(); update(); toast("Annonce retirée : les chiffres saisis restent."); }
 function lireHash() {
@@ -4127,8 +4159,11 @@ if (window.matchMedia) { const mq = matchMedia("(prefers-color-scheme: dark)"); 
 new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 fullRender();
 lireHash();
+// Ce dont ia.js a besoin (import avec l'IA) : l'écran de vérification et la fenêtre, pas le moteur de calcul
+window.BilanLocatif = { openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
 })();
 </script>
+<script src="ia.js"></script>
 
 </body>
 </html>

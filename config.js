@@ -1,0 +1,16 @@
+// Réglages publics des fonctions reliées au serveur Supabase. Tant que supabaseUrl est vide, rien ne change dans le simulateur.
+// Ces deux valeurs sont faites pour être visibles dans le navigateur. Aucune clé secrète ici : voir docs/DEPLOIEMENT.md.
+(() => {
+  // Phase de test : ouvrir le site une fois avec ?test=1 affiche la recherche sur cet appareil, ?test=0 la masque.
+  // Ce n'est qu'un affichage : le serveur refuse tout compte absent de TESTEURS_CATALOGUE.
+  const m = location.search.match(/[?&]test=([01])/); let test = m ? m[1] === "1" : false;
+  try { if (m) localStorage.setItem("bilan-locatif-test", m[1]); test = localStorage.getItem("bilan-locatif-test") === "1"; } catch (e) {}
+  if (/[#&](access_token|error_description)=/.test(location.hash)) test = true; // retour du lien de connexion, parfois dans un autre navigateur
+  window.BILAN_CONFIG = {
+    supabaseUrl: test ? "https://nhwmhharoyzihnyvfngm.supabase.co" : "",
+    supabaseClePublique: "sb_publishable_jhj8u3YtU3c_wiLZV0eaUA_3vf_Fb_H",
+    importActif: false,   // import avec l'IA : true une fois importer-annonce déployée et ANTHROPIC_API_KEY posée
+    lienActif: false,     // import par lien : demande en plus REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE
+    catalogueActif: true  // « Trouver un investissement »
+  };
+})();
