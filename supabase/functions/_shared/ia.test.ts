@@ -8,7 +8,7 @@ import { extraire } from "../importer-annonce/modele.ts";
 import { type Services as Import, traiter as importer } from "../importer-annonce/traiter.ts";
 import { choisirIA } from "./ia-choix.ts";
 import { gemini, MODELES } from "./ia-gemini.ts";
-import { type Demande, Epuise, Illisible, TropLong } from "./ia.ts";
+import { CleRefusee, type Demande, Epuise, Illisible, Surcharge, TropLong } from "./ia.ts";
 
 // deno-lint-ignore no-explicit-any
 type Appel = { url: string; cle: string | null; corps: any };
@@ -24,6 +24,7 @@ function google(...reponses: Array<Response | Error | ((a: Appel) => Response)>)
 }
 const ok = (brut: unknown, x = {}) => Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "réflexion", thought: true }, { text: JSON.stringify(brut) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20, thoughtsTokenCount: 30 }, modelVersion: "gemini-3.8-flash", ...x });
 const quota = (id: string) => Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: id }] }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "38s" }] } }, { status: 429 });
+const surcharge = () => Response.json({ error: { code: 503, status: "UNAVAILABLE", message: "The model is overloaded." } }, { status: 503 });
 const JOUR = "GenerateRequestsPerDayPerProjectPerModel-FreeTier", MINUTE = "GenerateRequestsPerMinutePerProjectPerModel-FreeTier";
 const D: Demande = { consigne: "Consigne", tours: [{ auteur: "personne", texte: "a" }, { auteur: "assistant", texte: "b" }, { auteur: "personne", texte: "c" }], schema: { type: "object" }, effort: "low", sortieMax: 500 };
 
@@ -45,9 +46,14 @@ Deno.test("Gemini : quota du jour, le modèle suivant prend le relais, puis arr�
   await assert.rejects(google(quota(MINUTE), quota(JOUR)).ia().generer(D), est("minute"));
 });
 Deno.test("Gemini : pannes, refus et document trop long", async () => {
-  const p = google(new Response("", { status: 503 }), ok({ a: 1 })); await p.ia().generer(D); assert.equal(p.appels.length, 2);
-  const c = google(new TypeError("coupure"), ok({ a: 1 })); await c.ia().generer(D); assert.equal(c.appels.length, 2);
-  const k = google(Response.json({ error: { status: "PERMISSION_DENIED", message: "secret" } }, { status: 403 })); await assert.rejects(k.ia().generer(D), (e: Error) => e.message === "gemini 403 PERMISSION_DENIED"); assert.equal(k.appels.length, 1);
+  const noms = (g: ReturnType<typeof google>) => g.appels.map((a) => a.url.match(/models\/(.+):/)![1]);
+  const p = google(surcharge(), ok({ a: 1 })); await p.ia().generer(D); assert.deepEqual(noms(p), MODELES, "le second modèle répond quand le premier est surchargé");
+  const c = google(new TypeError("coupure"), ok({ a: 1 })); await c.ia().generer(D); assert.deepEqual(noms(c), MODELES);
+  const deux = google(surcharge(), surcharge(), ok({ a: 1 })); await deux.ia().generer(D); assert.deepEqual(noms(deux), [...MODELES, MODELES[0]], "second tour");
+  const tout = google(surcharge()); await assert.rejects(tout.ia().generer(D), Surcharge); assert.equal(tout.appels.length, 4, "deux tours au plus");
+  const mixte = google(quota(JOUR), surcharge()); await assert.rejects(mixte.ia().generer(D), Surcharge); assert.deepEqual(noms(mixte), [...MODELES, MODELES[1]], "un modèle épuisé n'est pas rappelé");
+  const faux = google(Response.json({ error: { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 })); await assert.rejects(faux.ia().generer(D), CleRefusee); assert.equal(faux.appels.length, 1);
+  const k = google(Response.json({ error: { status: "PERMISSION_DENIED", message: "secret" } }, { status: 403 })); await assert.rejects(k.ia().generer(D), (e) => e instanceof CleRefusee && e.message === "gemini 403 PERMISSION_DENIED"); assert.equal(k.appels.length, 1);
   await assert.rejects(google(ok({}, { candidates: [{ finishReason: "SAFETY" }] })).ia().generer(D), (e) => e instanceof Illisible && e.message === "SAFETY" && e.conso.entree === 100);
   await assert.rejects(google(ok({}, { candidates: [], promptFeedback: { blockReason: "OTHER" } })).ia().generer(D), (e) => e instanceof Illisible && e.message === "OTHER");
   await assert.rejects(google(ok({}, { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] })).ia().generer(D), Illisible);
@@ -87,6 +93,16 @@ Deno.test("conversation : quota épuisé, rien de perdu et rien de décompté", 
   const r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
   assert.equal(r.status, 429); assert.equal(d.erreur.code, "epuise"); assert.match(d.erreur.message, /quota gratuit.*épuisé.*9\sh.*gardés/); assert.deepEqual([annules, fins], [["e1"], []]);
   const apres = await (await traiter(post({ action: "ouvrir" }), s)).json(); assert.equal(apres.projet.criteres.zones.valeur, "Reims"); assert.equal(apres.messages.length, 0);
+});
+
+Deno.test("conversation et import : surcharge ou clé refusée, la vraie cause est dite et rien n'est décompté", async () => {
+  for (const [rep, code, mot] of [[surcharge(), "surcharge", /surchargé.*quelques minutes/], [Response.json({ error: { status: "PERMISSION_DENIED" } }, { status: 403 }), "cle", /refuse la clé/]] as const) {
+    const ia = google(rep).ia(), annules: string[] = [];
+    const s = { ...memoire(), annuler: (id: string) => { annules.push(id); return Promise.resolve(); }, converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) };
+    const o = await (await traiter(post({ action: "ouvrir" }), s)).json(), r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
+    assert.equal(r.status, 503); assert.equal(d.erreur.code, code); assert.match(d.erreur.message, mot); assert.deepEqual(annules, ["e1"]);
+    const b = banc(ia), i = await b.go(); assert.equal(i.statut, 503); assert.equal(i.erreur.code, code); assert.match(i.erreur.message, /pas décomptée/); assert.deepEqual(b.j, ["reserver", "annule"]);
+  }
 });
 
 function banc(ia: ReturnType<typeof gemini>, o: Partial<Import> = {}) {

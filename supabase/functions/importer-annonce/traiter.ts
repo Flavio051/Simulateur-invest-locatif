@@ -3,7 +3,7 @@ import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { verifier } from "../_shared/annonce.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import type { AnnonceCatalogue } from "../_shared/catalogue.ts";
-import { type Conso, Epuise, Illisible, messageEpuise, type Sortie, TropLong } from "../_shared/ia.ts";
+import { type Conso, Illisible, nonServi, type Sortie, TropLong } from "../_shared/ia.ts";
 import type { Entree } from "./modele.ts";
 
 export interface Reservation { ok: boolean; id?: string; reste?: number; motif?: string }
@@ -62,9 +62,12 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     await s.terminer(id, "ok", sortie);
     return rep(200, { ...r, annonce: annonce && { titre: annonce.titre, url: annonce.url, photos: annonce.photos, publieLe: annonce.publieLe, texte }, reste: res.reste });
   } catch (e) {
-    if (e instanceof Epuise) {
+    const refus = nonServi(e);
+    if (refus) {
+      if (refus.statut !== 429) console.error("import", (e as Error).message);
       await s.annuler(id).catch(() => {});
-      return err(429, e.periode === "jour" ? "epuise" : "attente", messageEpuise(e) + (e.periode === "jour" ? " Ton texte est gardé sur cet appareil, et cette analyse n'est pas décomptée. Le copier-coller classique reste disponible." : ""));
+      const garde = refus.code === "epuise" ? " Ton texte est gardé sur cet appareil, et cette analyse" : " Cette analyse";
+      return err(refus.statut, refus.code, refus.message + garde + " n'est pas décomptée. Le copier-coller classique reste disponible.");
     }
     await s.terminer(id, "echec", e instanceof Illisible ? e.conso : undefined).catch(() => {});
     if (e instanceof TropLong) return err(413, "taille", "Ce PDF est trop long : garde seulement les pages de l'annonce.");

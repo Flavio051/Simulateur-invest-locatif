@@ -1,7 +1,7 @@
 // Le déroulé d'une demande, sans dépendre de Supabase ni du modèle : tout passe par « Services », remplacé dans les tests.
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
-import { type Conso, Epuise, Illisible, messageEpuise, type Sortie } from "../_shared/ia.ts";
+import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
 import type { Entree, Message } from "./modele.ts";
 
 export interface Projet { id: string; parcours: Parcours | null; criteres: Criteres; modifie_le: string }
@@ -95,9 +95,11 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       await s.terminer(res.id, "ok", conso).catch(() => {}); // le décompte est déjà fait : la réponse part quand même
       return n ? rep(200, { projet: vue(n), message: { auteur: "assistant", texte: reponse, choix }, refuses: ch.refuser }) : absent();
     } catch (e) {
-      if (e instanceof Epuise) {
+      const refus = nonServi(e);
+      if (refus) {
+        if (refus.statut !== 429) console.error("assistant", (e as Error).message);
         await s.annuler(res.id).catch(() => {});
-        return err(429, e.periode === "jour" ? "epuise" : "attente", messageEpuise(e) + (e.periode === "jour" ? " Votre projet, la conversation et votre message sont gardés : vous pourrez reprendre ici, ou continuer dans le résumé à la main." : ""));
+        return err(refus.statut, refus.code, refus.message + (refus.code === "epuise" ? " Votre projet, la conversation et votre message sont gardés : vous pourrez reprendre ici, ou continuer dans le résumé à la main." : ""));
       }
       await s.terminer(res.id, "echec", e instanceof Illisible ? e.conso : conso).catch(() => {});
       console.error("assistant", e instanceof Error ? `${e.name} ${e.message.slice(0, 200)}` : "erreur"); // jamais le contenu de l'échange
