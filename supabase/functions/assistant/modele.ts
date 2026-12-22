@@ -1,14 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { sansCoordonnees } from "../_shared/coordonnees.ts";
+import type { Fournisseur, Sortie, Tour } from "../_shared/ia.ts";
 import { type Bilan, CHAMPS, concerne, type Criteres, PARCOURS, type Parcours } from "../_shared/projet.ts";
 
-export interface Message { auteur: "personne" | "assistant"; texte: string }
+export type Message = Tour;
 export interface Entree { parcours: Parcours | null; criteres: Criteres; bilan: Bilan; messages: Message[]; question: string; date: string }
-export interface Conso { modele: string; entree: number; sortie: number }
-export interface Sortie extends Conso { brut: unknown }
-// Une réponse inutilisable peut quand même être facturée : on garde ses jetons
-export class Illisible extends Error {
-  constructor(motif: string, readonly conso: Conso) { super(motif); }
-}
 
 const champs = (p: Parcours | null) =>
   Object.entries(CHAMPS).filter(([, c]) => (c.pour ?? null) === p)
@@ -72,35 +67,13 @@ export const SCHEMA = objet({
 
 const OUVERTURE: Message[] = [{ auteur: "personne", texte: "Bonjour" }, { auteur: "assistant", texte: "Bonjour ! Je suis l'assistant IA de Bilan Locatif. Quel est votre projet immobilier aujourd'hui ?" }];
 
-export function messagesDe(e: Entree): Anthropic.Beta.BetaMessageParam[] {
+export function toursDe(e: Entree): Tour[] {
   const projet_actuel = Object.fromEntries(Object.entries(e.criteres).filter(([k]) => concerne(k, e.parcours)).map(([k, c]) => [k, { valeur: c.valeur, importance: c.importance }]));
   const etat = { date: e.date.slice(0, 10), parcours: e.parcours, projet_actuel, manque: e.bilan.manque, a_confirmer: e.bilan.aConfirmer, alertes: e.bilan.alertes };
-  const passe = [...OUVERTURE, ...e.messages];
-  const r: Anthropic.Beta.BetaMessageParam[] = passe.map((m, i) => ({
-    role: m.auteur === "personne" ? "user" : "assistant",
-    content: [{ type: "text", text: m.texte, ...(i === passe.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}) }],
-  }));
   // L'état change à chaque tour : il va à la fin, pour que le début reste en cache
-  r.push({ role: "user", content: [{ type: "text", text: `<etat>\n${JSON.stringify(etat)}\n</etat>\n\n<dernier_message>\n${e.question}\n</dernier_message>` }] });
-  return r;
+  return [...OUVERTURE, ...e.messages, { auteur: "personne" as const, texte: `<etat>\n${JSON.stringify(etat)}\n</etat>\n\n<dernier_message>\n${e.question}\n</dernier_message>` }]
+    .map((t) => ({ auteur: t.auteur, texte: sansCoordonnees(t.texte) })); // téléphone et e-mail ne servent pas à la recherche
 }
 
-export async function converser(client: Anthropic, model: string, e: Entree): Promise<Sortie> {
-  const r = await client.beta.messages.create({
-    model,
-    max_tokens: 8000,
-    system: [{ type: "text", text: CONSIGNE, cache_control: { type: "ephemeral" } }],
-    messages: messagesDe(e),
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-  });
-  const u = r.usage;
-  const conso = { modele: r.model, entree: u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), sortie: u.output_tokens };
-  if (r.stop_reason !== "end_turn") throw new Illisible(String(r.stop_reason), conso);
-  try {
-    return { brut: JSON.parse(r.content.map((b) => b.type === "text" ? b.text : "").join("")), ...conso };
-  } catch {
-    throw new Illisible("json", conso);
-  }
-}
+export const converser = (ia: Fournisseur, e: Entree): Promise<Sortie> =>
+  ia.generer({ consigne: CONSIGNE, tours: toursDe(e), schema: SCHEMA, effort: "low", sortieMax: 8000, cache: true });

@@ -1,0 +1,108 @@
+// cd supabase/functions/assistant && deno test --allow-env . ../_shared
+import assert from "node:assert/strict";
+import { ANNONCE, ATTENDU_ANNONCE, LECTURE, SCENARIOS } from "../../../tests/ia-scenarios.ts";
+import { memoire } from "../../../tests/assistant-memoire.ts";
+import { converser } from "../assistant/modele.ts";
+import { traiter } from "../assistant/traiter.ts";
+import { extraire } from "../importer-annonce/modele.ts";
+import { type Services as Import, traiter as importer } from "../importer-annonce/traiter.ts";
+import { choisirIA } from "./ia-choix.ts";
+import { gemini, MODELES } from "./ia-gemini.ts";
+import { type Demande, Epuise, Illisible, TropLong } from "./ia.ts";
+
+// deno-lint-ignore no-explicit-any
+type Appel = { url: string; cle: string | null; corps: any };
+// Un faux serveur Google : mêmes formes de réponse que la vraie API, aucun appel réseau
+function google(...reponses: Array<Response | Error | ((a: Appel) => Response)>) {
+  const appels: Appel[] = [];
+  const f = ((u: string, o: RequestInit) => {
+    const a = { url: String(u), cle: new Headers(o.headers).get("x-goog-api-key"), corps: JSON.parse(String(o.body)) }; appels.push(a);
+    const r = reponses.length > 1 ? reponses.shift()! : reponses[0];
+    return r instanceof Error ? Promise.reject(r) : Promise.resolve(typeof r === "function" ? r(a) : r.clone());
+  }) as unknown as typeof fetch;
+  return { appels, ia: (x = {}) => gemini({ cle: "cle-test", fetch: f, attente: 0, ...x }) };
+}
+const ok = (brut: unknown, x = {}) => Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "réflexion", thought: true }, { text: JSON.stringify(brut) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20, thoughtsTokenCount: 30 }, modelVersion: "gemini-3.8-flash", ...x });
+const quota = (id: string) => Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: id }] }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "38s" }] } }, { status: 429 });
+const JOUR = "GenerateRequestsPerDayPerProjectPerModel-FreeTier", MINUTE = "GenerateRequestsPerMinutePerProjectPerModel-FreeTier";
+const D: Demande = { consigne: "Consigne", tours: [{ auteur: "personne", texte: "a" }, { auteur: "assistant", texte: "b" }, { auteur: "personne", texte: "c" }], schema: { type: "object" }, effort: "low", sortieMax: 500 };
+
+Deno.test("Gemini : forme de la demande, clé en en-tête, réflexion écartée", async () => {
+  const g = google(ok({ a: 1 })), s = await g.ia().generer({ ...D, fichiers: [{ type: "application/pdf", data: "JVBERi0=" }, { type: "image/jpeg", data: "AAAA" }] }), a = g.appels[0];
+  assert.deepEqual(s, { brut: { a: 1 }, modele: "gemini-3.8-flash", entree: 100, sortie: 50 });
+  assert.equal(a.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"); assert.equal(a.cle, "cle-test"); assert.doesNotMatch(a.url + JSON.stringify(a.corps), /cle-test/);
+  assert.deepEqual(a.corps.contents.map((c: { role: string }) => c.role), ["user", "model", "user"]);
+  assert.deepEqual(a.corps.contents[2].parts, [{ inlineData: { mimeType: "application/pdf", data: "JVBERi0=" } }, { inlineData: { mimeType: "image/jpeg", data: "AAAA" } }, { text: "c" }]);
+  assert.deepEqual(a.corps.generationConfig, { maxOutputTokens: 500, thinkingConfig: { thinkingLevel: "LOW" }, responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: { type: "object" } } } });
+  assert.equal(a.corps.store, false); assert.equal(a.corps.systemInstruction.parts[0].text, "Consigne");
+});
+Deno.test("Gemini : quota du jour, le modèle suivant prend le relais, puis arrêt clair", async () => {
+  const relais = google(quota(JOUR), ok({ a: 1 })); await relais.ia().generer(D);
+  assert.deepEqual(relais.appels.map((a) => a.url.match(/models\/(.+):/)![1]), MODELES);
+  const est = (periode: string) => (e: unknown) => e instanceof Epuise && e.periode === periode;
+  const vide = google(quota(JOUR)); await assert.rejects(vide.ia().generer(D), est("jour")); assert.equal(vide.appels.length, 2, "aucune insistance");
+  await assert.rejects(google(quota(JOUR), quota(MINUTE)).ia().generer(D), est("minute"));
+  await assert.rejects(google(quota(MINUTE), quota(JOUR)).ia().generer(D), est("minute"));
+});
+Deno.test("Gemini : pannes, refus et document trop long", async () => {
+  const p = google(new Response("", { status: 503 }), ok({ a: 1 })); await p.ia().generer(D); assert.equal(p.appels.length, 2);
+  const c = google(new TypeError("coupure"), ok({ a: 1 })); await c.ia().generer(D); assert.equal(c.appels.length, 2);
+  const k = google(Response.json({ error: { status: "PERMISSION_DENIED", message: "secret" } }, { status: 403 })); await assert.rejects(k.ia().generer(D), (e: Error) => e.message === "gemini 403 PERMISSION_DENIED"); assert.equal(k.appels.length, 1);
+  await assert.rejects(google(ok({}, { candidates: [{ finishReason: "SAFETY" }] })).ia().generer(D), (e) => e instanceof Illisible && e.message === "SAFETY" && e.conso.entree === 100);
+  await assert.rejects(google(ok({}, { candidates: [], promptFeedback: { blockReason: "OTHER" } })).ia().generer(D), (e) => e instanceof Illisible && e.message === "OTHER");
+  await assert.rejects(google(ok({}, { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] })).ia().generer(D), Illisible);
+  const l = google(Response.json({ totalTokens: 70000 })); await assert.rejects(l.ia().generer({ ...D, entreeMax: 60000 }), TropLong); assert.match(l.appels[0].url, /:countTokens$/); assert.equal(l.appels[0].corps.generateContentRequest.model, "models/gemini-3.8-flash"); assert.equal(l.appels.length, 1);
+});
+Deno.test("choix du fournisseur : Gemini par défaut, jamais de repli vers un autre", () => {
+  const ia = (o: Record<string, string>) => choisirIA((k) => o[k] || "", "MODELE_IA");
+  assert.equal(ia({}), null);
+  assert.equal(ia({ ANTHROPIC_API_KEY: "x" }), null, "une clé payante posée ne suffit pas");
+  const g = ia({ GEMINI_API_KEY: "x", ANTHROPIC_API_KEY: "y" })!; assert.equal(g.nom, "Google (Gemini)"); assert.equal(g.testSeul, true);
+  assert.equal(ia({ GEMINI_API_KEY: "x", GEMINI_PALIER: "payant" })!.testSeul, false);
+  assert.equal(ia({ IA_FOURNISSEUR: "anthropic", ANTHROPIC_API_KEY: "y" })!.nom, "Anthropic (Claude)");
+  assert.equal(ia({ IA_FOURNISSEUR: "anthropic", GEMINI_API_KEY: "x" }), null); assert.equal(ia({ IA_FOURNISSEUR: "autre", GEMINI_API_KEY: "x" }), null);
+});
+
+const post = (corps: unknown) => new Request("https://f/", { method: "POST", headers: { origin: "https://site.fr", authorization: "Bearer a" }, body: JSON.stringify(corps) });
+for (const sc of SCENARIOS) {
+  Deno.test("conversation avec Gemini : " + sc.nom, async () => {
+    const g = google((a) => { const q = a.corps.contents.at(-1).parts[0].text; return ok(sc.echange.find((x) => q.includes(x.dit))!.ia); }), ia = g.ia();
+    const s = { ...memoire(), converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) }, dem = async (c: unknown) => await (await traiter(post(c), s)).json();
+    const projet = (await dem({ action: "ouvrir" })).projet.id; let r;
+    for (const x of sc.echange) { r = await dem({ action: "message", projet, texte: x.dit }); assert.equal(r.message?.texte, x.ia.reponse, JSON.stringify(r)); }
+    assert.equal(r.projet.parcours, sc.parcours);
+    for (const [k, m] of Object.entries(sc.attendu)) { assert.match(String(r.projet.criteres[k]?.valeur), m, k); assert.equal(r.projet.criteres[k].origine, "dit", k); }
+    assert.equal(g.appels.at(-1)!.corps.contents.length, 2 + 2 * (sc.echange.length - 1) + 1, "la conversation passée est transmise");
+  });
+}
+Deno.test("conversation : coordonnées retirées avant l'envoi", async () => {
+  const g = google(ok({ parcours: null, reponse: "Bien.", choix: [], changements: [] }));
+  await converser(g.ia(), { parcours: null, criteres: {}, bilan: { manque: [], alertes: [], aConfirmer: [], pret: false }, messages: [{ auteur: "personne", texte: "Mon mail : a.b@exemple.fr" }], question: "Appelez-moi au 06 12 34 56 78, budget 215 000 €", date: "2026-12-22" });
+  const t = JSON.stringify(g.appels[0].corps.contents); assert.doesNotMatch(t, /12 34|exemple\.fr/); assert.match(t, /215 000 €/);
+});
+Deno.test("conversation : quota épuisé, rien de perdu et rien de décompté", async () => {
+  const g = google(quota(JOUR)), ia = g.ia(), annules: string[] = [], fins: unknown[] = [];
+  const s = { ...memoire(), annuler: (id: string) => { annules.push(id); return Promise.resolve(); }, terminer: (...a: unknown[]) => { fins.push(a); return Promise.resolve(); }, converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) };
+  const o = await (await traiter(post({ action: "ouvrir" }), s)).json(); await traiter(post({ action: "modifier", projet: o.projet.id, champ: "zones", valeur: "Reims" }), s);
+  const r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
+  assert.equal(r.status, 429); assert.equal(d.erreur.code, "epuise"); assert.match(d.erreur.message, /quota gratuit.*épuisé.*9\sh.*gardés/); assert.deepEqual([annules, fins], [["e1"], []]);
+  const apres = await (await traiter(post({ action: "ouvrir" }), s)).json(); assert.equal(apres.projet.criteres.zones.valeur, "Reims"); assert.equal(apres.messages.length, 0);
+});
+
+function banc(ia: ReturnType<typeof gemini>, o: Partial<Import> = {}) {
+  const j: string[] = [];
+  const s: Import = { origines: ["https://site.fr"], utilisateur: () => Promise.resolve({ id: "u", email: "a@exemple.fr" }), testeurs: ["a@exemple.fr"], reserver: () => { j.push("reserver"); return Promise.resolve({ ok: true, id: "x", reste: 2 }); }, terminer: (_, st) => { j.push(st); return Promise.resolve(); }, annuler: () => { j.push("annule"); return Promise.resolve(); }, testSeul: ia.testSeul, extraire: (e) => extraire(ia, e), lireLien: null, ...o };
+  return { j, go: async () => { const r = await importer(post({ texte: ANNONCE }), s); return { statut: r.status, ...await r.json() }; } };
+}
+Deno.test("import d'annonce avec Gemini : JSON contrôlé, valeur inventée écartée", async () => {
+  const g = google(ok(LECTURE)), b = banc(g.ia()), r = await b.go();
+  assert.equal(r.statut, 200); for (const [k, v] of Object.entries(ATTENDU_ANNONCE)) assert.equal(r.champs[k].valeur, v, k);
+  assert.equal(r.champs.loyer, undefined); assert.ok(r.ecartes.includes("loyer")); assert.deepEqual(b.j, ["reserver", "ok"]);
+  assert.doesNotMatch(JSON.stringify(g.appels[0].corps), /06 12/); assert.equal(g.appels[0].corps.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
+});
+Deno.test("import : quota épuisé non décompté, accès de test, IA pas encore activée", async () => {
+  const q = banc(google(quota(JOUR)).ia()), r = await q.go(); assert.equal(r.statut, 429); assert.equal(r.erreur.code, "epuise"); assert.deepEqual(q.j, ["reserver", "annule"]);
+  const g = google(ok(LECTURE)), hors = banc(g.ia(), { testeurs: [] }); assert.equal((await hors.go()).statut, 403); assert.deepEqual(hors.j, []); assert.equal(g.appels.length, 0);
+  assert.equal((await banc(g.ia({ payant: true }), { testeurs: [] }).go()).statut, 200, "palier payant : ouvert à tous les comptes");
+  assert.equal((await banc(g.ia(), { extraire: null }).go()).statut, 503);
+});

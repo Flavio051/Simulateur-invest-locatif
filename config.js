@@ -9,10 +9,11 @@
   window.BILAN_CONFIG = {
     supabaseUrl: test ? "https://nhwmhharoyzihnyvfngm.supabase.co" : "",
     supabaseClePublique: "sb_publishable_jhj8u3YtU3c_wiLZV0eaUA_3vf_Fb_H",
-    importActif: false,   // import avec l'IA : true une fois importer-annonce déployée et ANTHROPIC_API_KEY posée
+    fournisseurIA: "Google (Gemini)", // nom affiché aux personnes : à changer en même temps que IA_FOURNISSEUR sur le serveur
+    importActif: false,   // import avec l'IA : true une fois importer-annonce déployée et la clé de l'IA posée
     lienActif: false,     // import par lien : demande en plus REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE
     catalogueActif: true, // « Trouver un investissement »
     cloudActif: true,     // « Sauvegarde en ligne » : demande la table sauvegardes
-    assistantActif: true  // « Assistant immobilier » : demande les tables et la fonction assistant ; sans ANTHROPIC_API_KEY, seul le résumé à la main marche
+    assistantActif: true  // « Assistant immobilier » : demande les tables et la fonction assistant ; sans clé d'IA, seul le résumé à la main marche
   };
 })();

@@ -28,6 +28,7 @@ export function memoire(): Services {
     supprimer: (u, q) => { base[u] = base[u].filter((x) => x.id !== q); return Promise.resolve(); },
     reserver: () => Promise.resolve({ ok: true, id: "e1" }),
     terminer: () => Promise.resolve(),
+    annuler: () => Promise.resolve(),
     converser: null,
   };
 }

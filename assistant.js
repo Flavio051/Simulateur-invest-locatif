@@ -93,6 +93,11 @@ style.textContent = `
 }`;
 document.head.appendChild(style);
 
+/* Message refusé (quota épuisé, connexion perdue) : gardé sur cet appareil pour le renvoyer plus tard, même après avoir fermé la page. */
+const GARDE = "bilan-locatif-assistant-message";
+const garder = texte => { try { texte ? localStorage.setItem(GARDE, JSON.stringify({ projet: E.projet.id, texte })) : localStorage.removeItem(GARDE); } catch (e) {} };
+const garde = () => { try { const x = JSON.parse(localStorage.getItem(GARDE)); return x && x.projet === E.projet.id && typeof x.texte === "string" ? x.texte : ""; } catch (e) { return ""; } };
+
 const dite = (message, code) => Object.assign(new Error(message), { dite: true, code });
 async function serveur(corps, fonction) {
   let s; try { s = await C.session(); } catch (e) { throw dite("Connexion impossible. Vérifiez votre réseau et réessayez."); }
@@ -122,11 +127,11 @@ function dessiner() {
     <div class="as-onglets" role="tablist"><button type="button" role="tab" data-as-onglet="conversation" aria-selected="${panneau === "conversation"}">Conversation</button>${conf.catalogueActif ? `<button type="button" role="tab" data-as-onglet="biens" aria-selected="${panneau === "biens"}">Biens</button>` : ""}<button type="button" role="tab" data-as-onglet="resume" aria-selected="${panneau === "resume"}">Votre projet</button></div>
     <section class="as-conv" aria-label="Conversation"><div class="as-fil" role="log" aria-live="polite" tabindex="0"></div>
       ${E.ia ? `<form class="as-form" data-as-form><textarea class="txt" id="as-texte" rows="1" maxlength="${MAX}" placeholder="Écrivez votre message" aria-label="Votre message"${tel() ? "" : ` autofocus`}></textarea><button type="submit" class="btn primary">Envoyer</button></form>` : ""}
-      <p class="hint">Une IA peut se tromper : vérifiez le résumé. Vos messages passent par notre serveur et par Anthropic, le fournisseur d'IA. N'écrivez pas d'information sensible.</p></section>
+      <p class="hint">Une IA peut se tromper : vérifiez le résumé. Vos messages passent par notre serveur et par ${esc(conf.fournisseurIA || "notre fournisseur d'IA")}, qui fait fonctionner l'IA. N'écrivez pas d'information sensible.</p></section>
     <section class="as-biens" aria-label="Biens recommandés" tabindex="0"></section>
     <section class="as-resume" aria-label="Votre projet"></section></div>`, { large: true });
   fil(); resume(); biens();
-  const t = $("#as-texte"); if (t) { t.value = brouillon; if (tel()) document.activeElement && document.activeElement.blur(); else t.focus(); }
+  const t = $("#as-texte"); if (t) { t.value = brouillon = brouillon || garde(); if (tel()) document.activeElement && document.activeElement.blur(); else t.focus(); }
 }
 const bulle = (texte, qui) => `<div class="as-m${qui ? " " + qui : ""}">${esc(texte)}</div>`;
 function fil() {
@@ -181,11 +186,11 @@ async function envoyer(texte) {
   attente = null;
   if (!E || E.projet.id !== a.projet || !$(".as")) return; // fenêtre fermée ou autre projet : la réponse est enregistrée, elle s'affichera à la prochaine ouverture
   if (err) {
-    souci = { texte: err.message, renvoi: ["quota", "plafond", "ia", "connexion"].includes(err.code) ? "" : texte };
-    if (!souci.renvoi) { brouillon = brouillon || texte; const t = $("#as-texte"); if (t && !t.value) t.value = brouillon; } // rien de ce qui a été écrit n'est perdu
+    souci = { texte: err.message, renvoi: ["quota", "plafond", "epuise", "ia", "connexion"].includes(err.code) ? "" : texte };
+    if (!souci.renvoi) { brouillon = brouillon || texte; const t = $("#as-texte"); if (t && !t.value) t.value = brouillon; garder(texte); } // rien de ce qui a été écrit n'est perdu
     return fil();
   }
-  E.messages.push({ auteur: "personne", texte, choix: [] }, r.message); refuses = r.refuses; poser(r.projet); fil(); resume(); biens();
+  garder(""); E.messages.push({ auteur: "personne", texte, choix: [] }, r.message); refuses = r.refuses; poser(r.projet); fil(); resume(); biens();
 }
 async function modifier(champ, valeur, importance) {
   const v = vue, id = E.projet.id;
@@ -293,8 +298,8 @@ document.addEventListener("click", async ev => {
     try { const r = await serveur({ action: "creer" }); if (!ouverte(v)) return; poser(r.projet); E.messages = []; edition = ""; souci = null; panneau = "conversation"; dessiner(); } catch (e) { b.disabled = false; dire(e.message, true); }
     return;
   }
-  if (b = c("[data-as-effacer]")) return confirmer(b, "Effacer toute la conversation de ce projet ? Le résumé est gardé.", async () => { const v = vue; await serveur({ action: "effacer", projet: E.projet.id }); if (!ouverte(v)) return; E.messages = []; souci = null; fil(); resume(); dire("La conversation est effacée."); });
-  if (b = c("[data-as-supprimer]")) return confirmer(b, "Supprimer ce projet, sa conversation et son historique ? C'est définitif.", async () => { const v = vue; await serveur({ action: "supprimer", projet: E.projet.id }); if (ouverte(v)) await ouvrirEcran(); });
+  if (b = c("[data-as-effacer]")) return confirmer(b, "Effacer toute la conversation de ce projet ? Le résumé est gardé.", async () => { const v = vue; await serveur({ action: "effacer", projet: E.projet.id }); if (!ouverte(v)) return; garder(""); E.messages = []; souci = null; fil(); resume(); dire("La conversation est effacée."); });
+  if (b = c("[data-as-supprimer]")) return confirmer(b, "Supprimer ce projet, sa conversation et son historique ? C'est définitif.", async () => { const v = vue; await serveur({ action: "supprimer", projet: E.projet.id }); garder(""); if (ouverte(v)) await ouvrirEcran(); });
 });
 document.addEventListener("change", ev => {
   if (!ev.target.closest(".as")) return;

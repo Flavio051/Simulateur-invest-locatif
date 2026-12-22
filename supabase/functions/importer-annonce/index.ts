@@ -1,12 +1,11 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { lireLien } from "../_shared/catalogue.ts";
+import { choisirIA } from "../_shared/ia-choix.ts";
 import { liste } from "../_shared/porte.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
 import { extraire } from "./modele.ts";
 import { traiter } from "./traiter.ts";
 
-// La fonction doit répondre avant 150 s : un essai de 60 s, puis un second au plus.
-const claude = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), timeout: 60_000, maxRetries: 1 });
+const ia = choisirIA(env, "MODELE_IA");
 const cleCatalogue = env("REGROUPE_IMMO_API_KEY");
 
 Deno.serve((req) => traiter(req, {
@@ -22,6 +21,11 @@ Deno.serve((req) => traiter(req, {
     const { error } = await admin.rpc("terminer_analyse", { p_id: id, p_statut: statut, p_modele: s?.modele ?? null, p_entree: s?.entree ?? null, p_sortie: s?.sortie ?? null });
     if (error) console.error("terminer", error.code);
   },
-  extraire: (e) => extraire(claude, env("MODELE_IA") || "claude-opus-5-6", e),
+  annuler: async (id) => {
+    const { error } = await admin.from("analyses_ia").delete().eq("id", id);
+    if (error) console.error("annuler", error.code);
+  },
+  testSeul: !!ia?.testSeul,
+  extraire: ia && ((e) => extraire(ia, e)),
   lireLien: cleCatalogue ? (lien) => lireLien(lien, cleCatalogue) : null,
 }));

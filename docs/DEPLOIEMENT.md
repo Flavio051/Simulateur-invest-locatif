@@ -5,9 +5,7 @@ Le site reste sur GitHub Pages. Seul l'appel à l'IA passe par un serveur Supaba
 ## 1. Créer les comptes
 
 1. Un projet [Supabase](https://supabase.com/dashboard), dans une région de l'Union européenne.
-2. Une clé API Anthropic, dans la [console Claude](https://platform.claude.com/). Fixe-y aussi une limite de dépense mensuelle.
-
-Le modèle par défaut, Claude Opus 5.6, impose une conservation des données de 30 jours chez Anthropic.
+2. Une clé Gemini gratuite, dans [Google AI Studio](https://aistudio.google.com/apikey). N'active pas la facturation : voir « L'IA : Gemini, et comment en changer ».
 
 ## 2. Régler la connexion par e-mail
 
@@ -34,14 +32,16 @@ Sans ligne de commande : dans Supabase, « Project Settings » puis « Integrati
 
 | Variable | Obligatoire | Rôle |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | oui | Clé de l'API Claude |
+| `GEMINI_API_KEY` | oui | Clé de l'API Gemini |
 | `ORIGINES_AUTORISEES` | oui | Sites autorisés à appeler le serveur, séparés par des virgules, sans chemin |
-| `MODELE_IA` | non | Modèle Claude, `claude-opus-5-6` par défaut |
+| `GEMINI_MODELES` | non | Modèles essayés dans l'ordre, séparés par des virgules. Par défaut `gemini-3.8-flash,gemini-3.5-flash-lite` |
+| `GEMINI_PALIER` | non | `payant` seulement si la facturation Google est active. Sinon l'IA reste réservée à `TESTEURS_CATALOGUE` |
+| `IA_FOURNISSEUR` | non | `gemini` par défaut, ou `anthropic` |
+| `ANTHROPIC_API_KEY`, `MODELE_IA`, `MODELE_ASSISTANT` | non | Utilisés seulement avec `IA_FOURNISSEUR=anthropic` (payant) |
 | `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, échecs compris, 30 par défaut |
-| `MODELE_ASSISTANT` | non | Modèle de l'assistant, `claude-opus-5-6` par défaut |
 | `MESSAGES_COMPTE_JOUR`, `MESSAGES_TOTAL_JOUR` | non | Messages à l'assistant sur 24 heures, par compte (60) et au total (200), échecs compris |
 | `REGROUPE_IMMO_API_KEY` | non | Recherche d'annonces et lecture par lien |
-| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo et l'assistant, séparés par des virgules. Vide : personne |
+| `TESTEURS_CATALOGUE` | avec la précédente | E-mails autorisés à utiliser Regroupe Immo, l'assistant et, sur le quota gratuit de Gemini, l'import avec l'IA, séparés par des virgules. Vide : personne |
 
 Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
@@ -49,18 +49,30 @@ Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
 Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publishable_…`). Une clé `sb_secret_…` n'a rien à faire dans ce fichier.
 
-`importActif` passe à `true` une fois `importer-annonce` déployée et `ANTHROPIC_API_KEY` posée. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
+`importActif` passe à `true` une fois `importer-annonce` déployée et `GEMINI_API_KEY` posée. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
 
 ## 5. Vérifier avant d'ouvrir au public
 
 - [ ] Connexion par e-mail depuis un ordinateur et un téléphone.
 - [ ] Une dizaine de vraies annonces : compare chaque chiffre avec la page d'origine.
 - [ ] Le coût réel, dans la table `analyses_ia` (`jetons_entree`, `jetons_sortie`).
-- [ ] Une politique de confidentialité en ligne : e-mail, contenu des annonces, Supabase et Anthropic comme sous-traitants.
+- [ ] Une politique de confidentialité en ligne : e-mail, contenu des annonces, Supabase et le fournisseur d'IA comme sous-traitants.
+
+## L'IA : Gemini, et comment en changer
+
+- `_shared/ia.ts` dit ce que l'application demande à une IA, `ia-gemini.ts` et `ia-anthropic.ts` le traduisent, `ia-choix.ts` choisit. Un autre fournisseur : un fichier et une ligne. Change aussi `fournisseurIA` dans `config.js`, le nom montré aux personnes.
+- Rien ne bascule tout seul vers un fournisseur payant, même si sa clé est posée.
+- **Aucune dépense possible** tant que le projet Google n'a pas de compte de facturation : au-delà du quota, Google refuse (erreur 429). Ne clique pas sur « Set up billing ».
+- Le quota gratuit est compté par projet et par modèle, et revient à minuit, heure du Pacifique (9 h à Paris, sauf quelques semaines par an). Google n'en publie pas le chiffre : il se lit dans [AI Studio](https://aistudio.google.com/rate-limit). Quand le premier modèle est épuisé, le second prend le relais.
+- Quota épuisé : message clair, projet et conversation gardés sur le serveur, message non envoyé gardé sur l'appareil. Rien n'est décompté à la personne.
+- **Quota gratuit = tests seulement.** Les [conditions de Google](https://ai.google.dev/gemini-api/terms) (23 mars 2026) imposent les services payants pour une application proposée à des utilisateurs de l'Espace économique européen, de Suisse ou du Royaume-Uni. Le serveur limite donc l'IA aux comptes de test tant que `GEMINI_PALIER` ne vaut pas `payant`.
+- Données : pour l'EEE, ces conditions appliquent les règles des services payants même au quota gratuit (pas d'amélioration des produits de Google avec le contenu). La page des tarifs, elle, indique « oui » pour le palier gratuit : n'y mets rien de sensible. Le service est réservé aux 18 ans et plus.
+
+Avec une vraie clé, une dizaine de demandes : `GEMINI_API_KEY=… deno run --allow-net --allow-env --config supabase/functions/assistant/deno.json tests/ia-reelle.ts`
 
 ## « Trouver un investissement », en test
 
-- L'[essai immédiat](https://regroupe-immo.fr/conditions-api) de Regroupe Immo donne 1 000 annonces différentes pendant 30 jours. Une page de recherche en montre jusqu'à 20. La recherche marche sans clé Anthropic.
+- L'[essai immédiat](https://regroupe-immo.fr/conditions-api) de Regroupe Immo donne 1 000 annonces différentes pendant 30 jours. Une page de recherche en montre jusqu'à 20. La recherche marche sans clé d'IA.
 - Le site n'affiche la recherche qu'après une ouverture avec `?test=1` (`?test=0` la masque de nouveau). Ce n'est pas une protection : c'est le serveur qui refuse les comptes absents de `TESTEURS_CATALOGUE`.
 - Le DPE est filtré par notre serveur, page par page : Regroupe Immo n'a pas ce filtre.
 - Leurs conditions demandent d'effacer les données dans les 30 jours après la fin du contrat, simulations importées comprises.
@@ -89,11 +101,12 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 
 ## « Assistant immobilier », en test
 
-- Il demande les tables de `supabase/migrations/20261222180000_assistant.sql`, la fonction `assistant` et `assistantActif: true` dans `config.js`. Sans `ANTHROPIC_API_KEY`, le résumé du projet se remplit quand même à la main.
+- Il demande les tables de `supabase/migrations/20261222180000_assistant.sql`, la fonction `assistant` et `assistantActif: true` dans `config.js`. Sans clé d'IA, le résumé du projet se remplit quand même à la main.
 - Installe le serveur avant de mettre le site en ligne : sinon le bouton ouvre un message d'erreur.
 - Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
 - L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
-- Partent chez Anthropic : le résumé du projet et les 40 derniers messages. Jamais les simulations, les profils emprunteurs ni l'e-mail.
+- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Jamais les simulations ni les profils emprunteurs.
+- Terrain, local professionnel et autres projets : l'assistant note le lieu, le budget, le type de bien et la surface, et dit que ce parcours n'est pas prêt. Ni questions propres, ni recherche de biens.
 - La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
 - Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
@@ -111,7 +124,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 ### Tests
 
 ```sh
-(cd supabase/functions/assistant && deno test --allow-env)
+(cd supabase/functions/assistant && deno test --allow-env . ../_shared)
 (cd supabase/functions/trouver-biens && deno test --allow-env)
 node tests/moteur.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
@@ -121,7 +134,7 @@ psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222
 
 ## Quotas
 
-Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être facturée par Anthropic : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
+Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être comptée par le fournisseur d'IA : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
 
 ```sql
 insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')

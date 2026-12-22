@@ -79,7 +79,7 @@ async function avecCompte(nom, alerte) {
   connexion(titre); if (alerte) dire(alerte, true);
 }
 function connexion(titre) {
-  B.openModal(B.mHead(titre || "Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Entre ton e-mail : tu reçois un lien pour te connecter. Pas de mot de passe, et aucun compte Claude ou ChatGPT à avoir.</p>
+  B.openModal(B.mHead(titre || "Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Entre ton e-mail : tu reçois un lien pour te connecter. Pas de mot de passe, et aucun compte Claude, Gemini ou ChatGPT à avoir.</p>
     <form data-ia-mail><label class="rt" for="ia-mail">Ton e-mail</label><input class="txt" id="ia-mail" type="email" autocomplete="email" required>
     <p class="msg ia-msg" aria-live="polite"></p><div class="ctas"><button type="submit" class="btn primary">Recevoir le lien</button></div></form>
     <p class="note">Le simulateur et le copier-coller classique restent gratuits et sans compte.</p>`);
@@ -92,7 +92,7 @@ function formulaire(s) {
     <input type="file" id="ia-fich" multiple accept="image/jpeg,image/png,image/webp,application/pdf"><p class="hint">Jusqu'à ${PHOTOS_MAX} photos et un PDF. L'IA décrit ce qui se voit, pas les défauts cachés.</p><ul class="ia-l" id="ia-liste"></ul>
     <p class="msg ia-msg" aria-live="polite"></p>
     <div class="ctas"><button type="button" class="btn primary" data-ia-go>Analyser avec l'IA</button></div>
-    <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA (Anthropic). Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
+    <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA${conf.fournisseurIA ? ` : ${esc(conf.fournisseurIA)}` : ""}. Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
 }
 function listeFichiers() { $("#ia-liste").innerHTML = fichiers.map((f, i) => `<li>${esc(f.nom)} <button type="button" class="lnk" data-ia-oter="${i}">Retirer</button></li>`).join(""); }
 const base64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(b); });

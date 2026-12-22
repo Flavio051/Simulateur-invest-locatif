@@ -1,7 +1,8 @@
 // Le déroulé d'une demande, sans dépendre de Supabase ni du modèle : tout passe par « Services », remplacé dans les tests.
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
-import { type Conso, type Entree, Illisible, type Message, type Sortie } from "./modele.ts";
+import { type Conso, Epuise, Illisible, messageEpuise, type Sortie } from "../_shared/ia.ts";
+import type { Entree, Message } from "./modele.ts";
 
 export interface Projet { id: string; parcours: Parcours | null; criteres: Criteres; modifie_le: string }
 export interface Ligne extends Message { choix: string[] }
@@ -17,6 +18,7 @@ export interface Services extends Porte {
   supprimer(user: string, projet: string): Promise<void>;
   reserver(user: string): Promise<{ ok: boolean; id?: string; motif?: string }>;
   terminer(id: string, statut: "ok" | "echec", s?: Conso): Promise<void>;
+  annuler(id: string): Promise<void>; // appel que le fournisseur n'a pas servi : il ne compte pour personne
   converser: ((e: Entree) => Promise<Sortie>) | null; // null tant que la clé de l'IA n'est pas posée
 }
 export const PROJETS_MAX = 10, MESSAGE_MAX = 2000, MEMOIRE = 40;
@@ -93,6 +95,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       await s.terminer(res.id, "ok", conso).catch(() => {}); // le décompte est déjà fait : la réponse part quand même
       return n ? rep(200, { projet: vue(n), message: { auteur: "assistant", texte: reponse, choix }, refuses: ch.refuser }) : absent();
     } catch (e) {
+      if (e instanceof Epuise) {
+        await s.annuler(res.id).catch(() => {});
+        return err(429, e.periode === "jour" ? "epuise" : "attente", messageEpuise(e) + (e.periode === "jour" ? " Votre projet, la conversation et votre message sont gardés : vous pourrez reprendre ici, ou continuer dans le résumé à la main." : ""));
+      }
       await s.terminer(res.id, "echec", e instanceof Illisible ? e.conso : conso).catch(() => {});
       console.error("assistant", e instanceof Error ? `${e.name} ${e.message.slice(0, 200)}` : "erreur"); // jamais le contenu de l'échange
       return err(502, "service", "L'assistant ne répond pas. Réessayez dans un instant, ou remplissez le résumé à la main.");
