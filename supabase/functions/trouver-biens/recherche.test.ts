@@ -1,0 +1,112 @@
+// Recherche personnalisée : du projet aux filtres, note, élargissements. Fournisseur et communes remplacés, aucun appel réseau.
+import assert from "node:assert/strict";
+import type { Bien } from "../_shared/catalogue.ts";
+import { lireLieux } from "../_shared/lieux.ts";
+import { type Attente, classer, ecarte, exterieursVoulus, lireEvites, noter } from "../_shared/note.ts";
+import type { Criteres, Importance, Origine } from "../_shared/projet.ts";
+import { lireTypes, rechercher } from "../_shared/recherche.ts";
+import { traiter } from "./traiter.ts";
+
+const JOUR = new Date("2026-12-22T12:00:00Z");
+const c = (valeur: string | number, importance: Importance = "indispensable", origine: Origine = "dit") => ({ valeur, importance, origine, date: "" });
+const B = (x: Partial<Bien> = {}): Bien => ({ id: "b1", titre: "", type: "maison", prix: 240000, surface: 95, pieces: 5, ville: "Reims", dpe: "D", photo: "https://x.fr/a.jpg", sources: [], depuis: "2026-12-12T12:00:00Z", prixM2: 2526, chambres: 3, terrain: null, annee: 1980, commune: "51454", travaux: "none", exterieur: "jardin", position: { lon: 4.03, lat: 49.25, precision: "point" }, baisse: null, ...x });
+const PROJET: Criteres = { zones: c("Reims"), budget_max: c(250000), type_bien: c("Maison"), chambres_min: c(2) };
+const A = (criteres: Criteres, x: Partial<Attente> = {}): Attente => ({ parcours: "residence", criteres, lieux: [{ nom: "Reims (51)", communes: ["51454"], centre: [4.03, 49.25] }], types: ["maison"], rayon: null, evites: lireEvites(""), ...x });
+const statut = (n: ReturnType<typeof noter>, k: string) => n.criteres.find((x) => x.cle === k)?.statut;
+
+const VILLES = [["Reims", "51454", "51", 4.03, 49.25], ["Tinqueux", "51573", "51", 3.99, 49.25], ["Vienne", "38544", "38", 4.87, 45.52], ["Saint-Denis", "93066", "93", 2.35, 48.93], ["Saint-Denis", "97411", "974", 55.45, -20.88], ["Saint-Étienne", "42218", "42", 4.39, 45.43], ["Le Mans", "72181", "72", 0.19, 48]] as const;
+function geo(u: string) {
+  const q = new URL(u).searchParams, nom = q.get("nom"), cp = q.get("codePostal"), p = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/-/g, " ");
+  const L = cp ? VILLES.filter((v) => cp === "51100" ? v[0] === "Reims" : false) : VILLES.filter((v) => p(v[0]).includes(nom!.slice(0, 4))); // l'API rend aussi des noms proches
+  return Response.json(L.map(([n, code, codeDepartement, x, y]) => ({ nom: n, code, codeDepartement, centre: { type: "Point", coordinates: [x, y] } })));
+}
+const appelGeo = ((u: string) => Promise.resolve(geo(u))) as unknown as typeof fetch;
+
+Deno.test("note : la règle du plan, recalculable à la main", () => {
+  // 3 + 3 + 3 + 3 respectés, extérieur souhaité absent (0 sur 1), travaux non précisés : non comptés. 12 sur 13
+  const n = noter(B({ exterieur: "none", travaux: null }), A({ ...PROJET, exterieur: c("jardin", "souhaite"), travaux: c("legers", "important") }), JOUR);
+  assert.equal(n.points, 12); assert.equal(n.sur, 13); assert.equal(n.note, 92); assert.equal(n.groupe, "exact");
+  assert.equal(statut(n, "exterieur"), "non"); assert.equal(statut(n, "travaux"), "inconnu"); assert.equal(n.donnees.jours, 10); assert.deepEqual(n.donnees.manque, ["travaux"]);
+});
+Deno.test("note : presque respecté compte pour moitié, et n'est jamais « exact »", () => {
+  const n = noter(B({ prix: 262500 }), A(PROJET), JOUR), b = n.criteres.find((x) => x.cle === "budget_max")!;
+  assert.equal(b.statut, "presque"); assert.equal(b.points, 1.5); assert.match(b.detail, /Budget dépassé de 5\s%/); assert.equal(n.note, 88); assert.equal(n.groupe, "partiel");
+  assert.equal(noter(B({ prix: 262500 }), A({ ...PROJET, budget_max: c(250000, "important") }), JOUR).groupe, "partiel");
+  assert.equal(statut(noter(B({ prix: 280000 }), A(PROJET), JOUR), "budget_max"), "non");
+  assert.match(noter(B({ prix: 250100 }), A(PROJET), JOUR).criteres[1].detail, /0,1\s%/);
+});
+Deno.test("note : une information inconnue n'est ni comptée, ni présentée comme bonne", () => {
+  const n = noter(B({ chambres: null }), A(PROJET), JOUR); assert.equal(n.sur, 9); assert.equal(n.note, 100); assert.equal(n.groupe, "verifier");
+  assert.equal(statut(noter(B({ chambres: null, pieces: 1 }), A(PROJET), JOUR), "chambres_min"), "non");
+  // Critère déduit par l'IA : pas compté tant qu'il n'est pas confirmé
+  assert.equal(statut(noter(B(), A({ ...PROJET, surface_min: c(200, "indispensable", "deduit") }), JOUR), "surface_min"), undefined);
+  // Trajet indispensable : pas encore calculé, donc jamais « exact »
+  assert.equal(noter(B(), A({ ...PROJET, trajet_max: c(30) }), JOUR).groupe, "verifier"); assert.equal(noter(B(), A({ ...PROJET, trajet_max: c(30, "important") }), JOUR).groupe, "exact");
+});
+Deno.test("note : état, travaux, extérieur, pièces et surface", () => {
+  const s = (b: Partial<Bien>, k: string, v: string | number) => statut(noter(B(b), A({ ...PROJET, [k]: c(v, "important") }), JOUR), k);
+  assert.equal(s({ travaux: "light" }, "travaux", "legers"), "ok"); assert.equal(s({ travaux: "moderate" }, "travaux", "legers"), "presque"); assert.equal(s({ travaux: "heavy" }, "travaux", "legers"), "non");
+  assert.equal(s({ travaux: "heavy" }, "etat", "renover"), "ok"); assert.equal(s({ travaux: "none" }, "etat", "renover"), "non"); assert.equal(s({ annee: 2026 }, "etat", "neuf"), "ok"); assert.equal(s({ annee: null }, "etat", "neuf"), "inconnu");
+  assert.equal(s({ exterieur: "balcon" }, "exterieur", "un jardin"), "presque"); assert.equal(s({ exterieur: "balcon" }, "exterieur", "Oui"), "ok"); assert.equal(exterieursVoulus("pas besoin"), null); assert.equal(exterieursVoulus("grande piscine"), null);
+  assert.equal(s({ pieces: 4 }, "pieces_min", 5), "presque"); assert.equal(s({ pieces: 1 }, "pieces_min", 2), "non"); assert.equal(s({ surface: 90 }, "surface_min", 100), "presque"); assert.equal(s({ surface: 89 }, "surface_min", 100), "non"); assert.equal(s({ surface: 105 }, "surface_max", 100), "presque");
+});
+Deno.test("à éviter : ce qui se vérifie écarte, le reste est à vérifier", () => {
+  const e = lireEvites("gros travaux, DPE F ou G, rez-de-chaussée et viager");
+  assert.deepEqual(e.travaux, ["heavy"]); assert.deepEqual(e.dpe, ["F", "G"]); assert.deepEqual(e.averifier, ["rez-de-chaussée"]);
+  assert.equal(ecarte(B({ travaux: "heavy" }), e), "travaux"); assert.equal(ecarte(B({ dpe: "G" }), e), "DPE G"); assert.equal(ecarte(B({ dpe: null, travaux: null }), e), null);
+  const n = noter(B({ dpe: null }), A(PROJET, { evites: e }), JOUR); assert.equal(n.groupe, "verifier"); assert.deepEqual(n.averifier, ["rez-de-chaussée", "DPE"]);
+  assert.deepEqual(lireEvites("appartement en rez-de-chaussée").averifier, ["appartement en rez-de-chaussée"]); assert.deepEqual(lireEvites("travaux, sauf légers"), { travaux: [], dpe: [], sansExterieur: false, averifier: ["travaux, sauf légers"] });
+});
+Deno.test("classement : exact, puis à vérifier, puis partiel", () => {
+  const L = [B({ id: "partiel", prix: 251000 }), B({ id: "inconnu", chambres: null }), B({ id: "exact" })].map((b) => ({ ...b, avis: noter(b, A(PROJET), JOUR) }));
+  assert.deepEqual(classer(L).map((x) => x.id), ["exact", "inconnu", "partiel"]);
+});
+Deno.test("locatif : le DPE est un risque à part, la rentabilité reste au simulateur", async () => {
+  const p: Criteres = { zones: c("51"), budget_max: c(150000), type_bien: c("appartement"), rendement_min: c(7) };
+  const r = await rechercher("locatif", p, [], null, () => Promise.resolve({ biens: [B({ type: "appartement", prix: 100000, dpe: "G" })], lus: 1, total: 1, plafonne: false, suite: null }), appelGeo, JOUR);
+  assert.equal(r.biens[0].avis.note, 100); assert.equal(r.biens[0].avis.groupe, "verifier"); assert.match(r.biens[0].avis.attention[0], /DPE G : location interdite/); assert.deepEqual(r.nonCompares, ["Rendement brut minimum"]);
+});
+Deno.test("lieux : villes, codes, départements, arrondissements, et noms inconnus signalés", async () => {
+  const noms = async (t: string) => { const r = await lireLieux(t, appelGeo); return [r.lieux.map((l) => l.departement || l.communes!.join("+")).join(" "), r.inconnus.join("|"), r.autour]; };
+  assert.deepEqual(await noms("Reims, Tinqueux"), ["51454 51573", "", false]); assert.deepEqual(await noms("à Reims et ses alentours"), ["51454", "", true]); assert.deepEqual(await noms("Reims centre-ville ou la Marne"), ["51454 51", "", false]);
+  assert.deepEqual(await noms("51100"), ["51454", "", false]); assert.deepEqual(await noms("Reims (51)"), ["51454", "", false]); assert.deepEqual(await noms("51"), ["51", "", false]); assert.deepEqual(await noms("Paris 11e, Lyon 3"), ["75111 69383", "", false]);
+  assert.deepEqual(await noms("Vienne"), ["38544", "", false]); assert.deepEqual(await noms("département de la Vienne"), ["86", "", false]); assert.deepEqual(await noms("Vienne (86)"), ["86", "", false]); assert.deepEqual(await noms("Le Mans"), ["72181", "", false]);
+  assert.deepEqual(await noms("St Etienne"), ["42218", "", false]); assert.deepEqual(await noms("Saint-Denis (974)"), ["97411", "", false]); assert.deepEqual(await noms("Reimz, Paris 25"), ["", "Reimz|Paris 25", false]);
+});
+Deno.test("types de bien écrits librement", () => {
+  assert.deepEqual(lireTypes("Studio ou T2"), { types: ["appartement"], autres: false }); assert.deepEqual(lireTypes("maison, pas d'appartement"), { types: ["maison"], autres: false }); assert.deepEqual(lireTypes("Immeuble de rapport, local commercial"), { types: ["immeuble"], autres: true }); assert.deepEqual(lireTypes("terrain").types, []);
+});
+
+const L = (x = {}) => ({ id: "a1", title: "", property_type: "maison", price: 240000, surface: 95, rooms: 5, bedrooms: 3, works_needed: "none", outdoor_space: "jardin", dpe_letter: "D", commune: { code: "51454", name: "Reims" }, photos: [], sources: [], ...x });
+function banc(criteres: Criteres | null, donnees: unknown[] | ((q: URLSearchParams) => unknown), parcours: "residence" | "autre" | null = "residence", suivant: string | null = null) {
+  const vus: URLSearchParams[] = [];
+  const appel = ((u: string) => { if (u.startsWith("https://geo.")) return Promise.resolve(geo(u)); const q = new URL(u).searchParams; vus.push(q); return Promise.resolve(Response.json(Array.isArray(donnees) ? { data: donnees, total: donnees.length, next_cursor: suivant } : donnees(q))); }) as unknown as typeof fetch;
+  const go = async (corps: unknown) => { const r = await traiter(new Request("https://f.test", { method: "POST", headers: { origin: "https://s.fr", authorization: "Bearer x" }, body: JSON.stringify(corps) }), { origines: ["https://s.fr"], testeurs: ["a@b.fr"], cle: "k", utilisateur: () => Promise.resolve({ id: "u1", email: "a@b.fr" }), projet: (u, id) => Promise.resolve(u === "u1" && id === "p1" && criteres ? { parcours, criteres } : null), appel }); return { statut: r.status, d: await r.json() }; };
+  return { vus, go };
+}
+Deno.test("recherche : critères du projet traduits en filtres, selon leur importance", async () => {
+  const { vus, go } = banc({ ...PROJET, surface_min: c(80), pieces_min: c(4, "important"), surface_max: c(120, "souhaite") }, [L()]);
+  const { d } = await go({ projet: "p1", prixMax: 9e6 }), q = vus[0];
+  assert.equal(vus.length, 1); assert.equal(q.get("limit"), "20"); assert.equal(q.get("commune"), "51454"); assert.equal(q.get("max_price"), "250000"); assert.equal(q.get("min_surface"), "80"); assert.equal(q.get("min_rooms"), "3"); assert.equal(q.has("max_surface"), false); assert.equal(q.get("property_type"), "maison"); assert.equal(q.get("viager"), "exclude");
+  assert.equal(d.biens[0].avis.groupe, "exact"); assert.deepEqual(d.lieux, ["Reims (51)"]); assert.deepEqual(d.elargi, []);
+});
+Deno.test("élargir : proposé si peu de résultats, appliqué sur accord, noté selon les critères de départ", async () => {
+  const { vus, go } = banc({ ...PROJET, surface_min: c(80) }, [L({ price: 270000 })]);
+  const a = (await go({ projet: "p1" })).d; assert.deepEqual(a.propositions.map((x: { cle: string }) => x.cle), ["budget", "rayon", "surface", "types"]);
+  const b = (await go({ projet: "p1", elargir: ["budget", "rayon", "types", "x"] })).d, q = vus[1];
+  assert.equal(q.get("max_price"), "275000"); assert.equal(q.get("radius_m"), "10000"); assert.equal(q.get("min_surface"), "80"); assert.equal(q.get("property_type"), "appartement,maison"); assert.equal(b.biens[0].avis.groupe, "partiel"); assert.equal(b.elargi.length, 3); assert.deepEqual(b.propositions.map((x: { cle: string }) => x.cle), ["surface"]);
+});
+Deno.test("plusieurs lieux : jamais plus de 20 annonces par recherche, doublons retirés, suite par lieu", async () => {
+  const { vus, go } = banc({ ...PROJET, zones: c("Reims, Tinqueux, Marne"), rayon: c(5) }, (q) => ({ data: [L(), L({ id: q.get("departement") || q.get("lon") })], total: 9, next_cursor: q.has("departement") ? null : "s" + q.get("lon") }));
+  const { d } = await go({ projet: "p1" }); assert.equal(vus.length, 3); assert.ok(vus.every((q) => q.get("limit") === "6")); assert.equal(d.biens.length, 4); assert.equal(d.total, null); assert.deepEqual(d.suite, ["s4.03", "s3.99", null]);
+  await go({ projet: "p1", suite: d.suite }); assert.equal(vus.length, 5); assert.equal(vus[3].get("cursor"), "s4.03");
+});
+Deno.test("refus clairs, sans consommer d'annonce", async () => {
+  const essai = async (cr: Criteres | null, p: "residence" | "autre" | null, id: unknown, st: number, mot: RegExp) => { const { vus, go } = banc(cr, [], p), r = await go({ projet: id }); assert.equal(r.statut, st); assert.match(r.d.erreur.message, mot); assert.equal(vus.length, 0); };
+  await essai(PROJET, "residence", "p2", 404, /n'existe plus/); await essai(PROJET, "residence", 5, 404, /n'existe plus/); await essai(PROJET, "autre", "p1", 422, /autres projets/); await essai(PROJET, null, "p1", 422, /type de projet/);
+  await essai({ zones: c("Reims") }, "residence", "p1", 422, /budget maximum, type de bien/); await essai({ ...PROJET, zones: c("Reims", "indispensable", "deduit") }, "residence", "p1", 422, /Confirmez/); await essai({ ...PROJET, zones: c("Reimz") }, "residence", "p1", 422, /Reimz/); await essai({ ...PROJET, type_bien: c("Terrain") }, "residence", "p1", 422, /appartements/);
+});
+Deno.test("écartés comptés à part", async () => {
+  const { go } = banc({ ...PROJET, redhibitoires: c("gros travaux", "redhibitoire") }, [L(), L({ id: "a2", works_needed: "heavy" })]), { d } = await go({ projet: "p1" });
+  assert.equal(d.biens.length, 1); assert.deepEqual(d.ecartes, { travaux: 1 }); assert.equal(d.lus, 2);
+});

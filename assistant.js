@@ -12,14 +12,41 @@ const IMPORTANCES = { indispensable: "Indispensable", important: "Important", so
 const GROUPES = [["Le projet", ["objectif", "horizon", "risque"]], ["Le lieu", ["zones", "rayon", "lieu_travail", "trajet_max", "mode_trajet", "proximite"]], ["Le budget", ["budget_max", "budget_min", "apport", "financement"]],
   ["Le bien", ["type_bien", "surface_min", "surface_max", "pieces_min", "chambres_min", "foyer", "exterieur", "stationnement", "etat", "travaux"]],
   ["La location", ["type_location", "rendement_min", "cashflow_min", "gestion", "detention", "fiscalite"]], ["Vos préférences", ["redhibitoires", "preferences"]]];
-let E = null, vue = 0, attente = null, edition = "", panneau = "conversation", brouillon = "", souci = null, refuses = [];
+const GROUPES_BIENS = [["exact", "Correspondent à vos critères indispensables"], ["verifier", "À vérifier : une information indispensable manque"], ["partiel", "Correspondance partielle"]];
+/* Résultats gardés en mémoire par projet, avec les critères utilisés : revenir sur l'écran ne relance pas de recherche. */
+const recherches = {}, POSITION = {};
+let E = null, vue = 0, attente = null, edition = "", cherche = false, panneau = "conversation", brouillon = "", souci = null, refuses = [];
 /* E : dernier état reçu du serveur ; vue : numéro de la fenêtre ouverte ; attente : message en cours d'envoi ; souci : { texte, renvoi } */
 
 const style = document.createElement("style");
 style.textContent = `
 .dialog:has(.as){display:flex;flex-direction:column;overflow:hidden}
 .as{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:18px;height:min(720px,calc(100vh - 110px));min-height:0}
-.as-onglets{display:none}
+.as{grid-template-rows:auto minmax(0,1fr)}
+.as-onglets{grid-column:1;display:flex;gap:4px;background:var(--surface-3);border-radius:12px;padding:4px}
+.as-onglets button{flex:1;border:0;border-radius:9px;min-height:38px;background:none;color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
+.as-onglets button[aria-selected=true]{background:var(--surface);color:var(--ink)}
+.as-onglets [data-as-onglet=resume]{display:none}
+.as-conv,.as-biens{grid-column:1;grid-row:2}
+.as-resume{grid-column:2;grid-row:1/3}
+.as-biens{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding-right:6px}
+.as[data-panneau=biens] .as-conv,.as:not([data-panneau=biens]) .as-biens{display:none}
+.as-biens h3{font-family:var(--f-display);font-size:16px;margin:22px 0 4px}
+.as-biens h3 small{color:var(--muted);font:500 13px var(--f-body,inherit)}
+.as-biens .ia-msg:not(:empty){position:sticky;bottom:0;margin:0;padding:10px 12px;border-radius:10px;background:var(--surface-3)}
+.as-b{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;background:var(--surface)}
+.as-b .ph{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--surface-3);display:grid;place-items:center;color:var(--muted);font-size:12.5px}
+.as-b h4{margin:0;font-size:15.5px;color:var(--ink);overflow-wrap:anywhere}
+.as-b p{margin:3px 0}
+.as-bt{display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+.as-n{flex:none;text-align:center;border-radius:12px;padding:6px 10px;background:var(--surface-3);line-height:1.1}
+.as-n b{font-size:21px;font-variant-numeric:tabular-nums}.as-n small{display:block;font-size:11.5px;color:var(--muted)}
+.as-n.exact{background:var(--pos-soft)}.as-n.exact b{color:var(--pos)}
+.as-pts{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:13.5px}
+.as-pts li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:4px}
+.as-pts .s{font-weight:800;text-align:center}.as-pts .plus .s{color:var(--pos)}.as-pts .moins .s{color:var(--neg)}.as-pts .doute .s{color:var(--warn)}
+.as-b details,.as-av details{font-size:13px}.as-b summary,.as-av summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
+.as-cal{width:100%;border-collapse:collapse;margin:8px 0}.as-cal td{padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}.as-cal td:last-child{text-align:right;white-space:nowrap;padding-right:0}
 .as-conv,.as-resume{min-height:0;min-width:0;display:flex;flex-direction:column}
 .as-fil{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 6px 12px 0;overscroll-behavior:contain}
 .as-m{max-width:min(85%,60ch);padding:11px 14px;border-radius:16px;white-space:pre-line;overflow-wrap:anywhere;line-height:1.5;background:var(--surface-3);align-self:flex-start;border-bottom-left-radius:5px}
@@ -56,20 +83,22 @@ style.textContent = `
   .as-bulle{right:max(14px,env(safe-area-inset-right,0px));bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 14px);padding:14px}
   .as-bulle span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .as{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;height:calc(100vh - 150px);height:calc(100dvh - 150px)}
-  .as-onglets{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface-3);border-radius:12px;padding:4px}
-  .as-onglets button{border:0;border-radius:9px;min-height:42px;background:none;color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
-  .as-onglets button[aria-selected=true]{background:var(--surface);color:var(--ink)}
-  .as[data-panneau=conversation] .as-resume,.as[data-panneau=resume] .as-conv{display:none}
+  .as-onglets button{min-height:42px;padding:4px;font-size:14px}
+  .as-onglets [data-as-onglet=resume]{display:block}
+  .as-resume{grid-column:1;grid-row:2}
+  .as-b{grid-template-columns:minmax(0,1fr)}
+  .as-b .ph{aspect-ratio:16/9}
+  .as[data-panneau=conversation] .as-resume,.as[data-panneau=biens] .as-resume,.as[data-panneau=resume] .as-conv{display:none}
   .as-m{max-width:90%}
 }`;
 document.head.appendChild(style);
 
 const dite = (message, code) => Object.assign(new Error(message), { dite: true, code });
-async function serveur(corps) {
+async function serveur(corps, fonction) {
   let s; try { s = await C.session(); } catch (e) { throw dite("Connexion impossible. Vérifiez votre réseau et réessayez."); }
   if (!s) throw dite("Votre connexion a expiré. Reconnectez-vous pour continuer.", "connexion");
   let q, rep = null;
-  try { q = await fetch(conf.supabaseUrl + "/functions/v1/assistant", { method: "POST", headers: { "Content-Type": "application/json", apikey: conf.supabaseClePublique, Authorization: "Bearer " + s.access_token }, body: JSON.stringify(corps) }); rep = await q.json(); }
+  try { q = await fetch(conf.supabaseUrl + "/functions/v1/" + (fonction || "assistant"), { method: "POST", headers: { "Content-Type": "application/json", apikey: conf.supabaseClePublique, Authorization: "Bearer " + s.access_token }, body: JSON.stringify(corps) }); rep = await q.json(); }
   catch (e) { if (!q) throw dite("Le service ne répond pas. Vérifiez votre réseau et réessayez."); }
   if (q.status === 401) throw dite("Votre connexion a expiré. Reconnectez-vous pour continuer.", "connexion");
   if (!q.ok || !rep) throw dite(rep && rep.erreur && rep.erreur.message || "Le service ne répond pas. Réessayez dans un instant.", rep && rep.erreur && rep.erreur.code);
@@ -90,12 +119,13 @@ async function ouvrirEcran(s, projet) {
 }
 function dessiner() {
   B.openModal(B.mHead(TITRE) + `<div class="as" data-panneau="${panneau}">
-    <div class="as-onglets" role="tablist"><button type="button" role="tab" data-as-onglet="conversation" aria-selected="${panneau === "conversation"}">Conversation</button><button type="button" role="tab" data-as-onglet="resume" aria-selected="${panneau === "resume"}">Votre projet</button></div>
+    <div class="as-onglets" role="tablist"><button type="button" role="tab" data-as-onglet="conversation" aria-selected="${panneau === "conversation"}">Conversation</button>${conf.catalogueActif ? `<button type="button" role="tab" data-as-onglet="biens" aria-selected="${panneau === "biens"}">Biens</button>` : ""}<button type="button" role="tab" data-as-onglet="resume" aria-selected="${panneau === "resume"}">Votre projet</button></div>
     <section class="as-conv" aria-label="Conversation"><div class="as-fil" role="log" aria-live="polite" tabindex="0"></div>
       ${E.ia ? `<form class="as-form" data-as-form><textarea class="txt" id="as-texte" rows="1" maxlength="${MAX}" placeholder="Écrivez votre message" aria-label="Votre message"${tel() ? "" : ` autofocus`}></textarea><button type="submit" class="btn primary">Envoyer</button></form>` : ""}
       <p class="hint">Une IA peut se tromper : vérifiez le résumé. Vos messages passent par notre serveur et par Anthropic, le fournisseur d'IA. N'écrivez pas d'information sensible.</p></section>
+    <section class="as-biens" aria-label="Biens recommandés" tabindex="0"></section>
     <section class="as-resume" aria-label="Votre projet"></section></div>`, { large: true });
-  fil(); resume();
+  fil(); resume(); biens();
   const t = $("#as-texte"); if (t) { t.value = brouillon; if (tel()) document.activeElement && document.activeElement.blur(); else t.focus(); }
 }
 const bulle = (texte, qui) => `<div class="as-m${qui ? " " + qui : ""}">${esc(texte)}</div>`;
@@ -107,6 +137,7 @@ function fil() {
     + (refuses.length ? `<div class="as-al">Non modifié, faute de certitude : ${esc(refuses.map(k => E.champs[k].nom.toLowerCase()).join(", "))}. Précisez-le dans un message, ou changez-le dans le résumé.</div>` : "")
     + (souci ? `<div class="as-m err">${esc(souci.texte)}</div><div class="as-choix">${souci.renvoi ? `<button type="button" class="btn sm" data-as-renvoi>Réessayer</button>` : ""}<button type="button" class="btn sm" data-as-main>Remplir le résumé à la main</button></div>` : "")
     + (!E.ia ? `<div class="as-m err">La conversation n'est pas encore activée. Vous pouvez déjà décrire votre projet dans le résumé.</div><div class="as-choix"><button type="button" class="btn sm" data-as-main>Remplir le résumé à la main</button></div>` : "")
+    + (libre && M.length && cherchable() && !recherches[E.projet.id] ? `<div class="as-choix"><button type="button" class="btn sm primary" data-as-chercher>Chercher des biens</button></div>` : "")
     + (choix.length ? `<div class="as-choix">${choix.map(c => `<button type="button" class="btn sm" data-as-choix="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : "");
   z.scrollTop = z.scrollHeight;
   const b = $("[data-as-form] button"); if (b) b.disabled = !!attente;
@@ -131,7 +162,7 @@ function resume() {
   const essentiel = P.bilan.manque.length ? `Pour l'essentiel, il manque : ${noms(P.bilan.manque)}.` : !P.parcours ? "Il manque le type de projet." : P.bilan.pret ? "L'essentiel est là. Tout le reste est facultatif." : "L'essentiel est là : confirmez ce que l'IA a déduit.";
   z.innerHTML = `<h3>Votre projet</h3>${E.projets.length > 1 ? `<label for="as-projet">Projet affiché</label><select class="selbox" id="as-projet">${E.projets.map(p => `<option value="${esc(p.id)}"${p.id === P.id ? " selected" : ""}>${esc(titre(p))}</option>`).join("")}</select>` : ""}
     <label for="as-parcours" style="margin-top:10px">Type de projet</label><select class="selbox" id="as-parcours">${P.parcours ? "" : `<option value="">À préciser</option>`}${Object.entries(E.parcours).map(([k, t]) => `<option value="${k}"${k === P.parcours ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-    ${P.parcours === "autre" ? `<p class="hint">Ce type de projet n'a pas encore ses propres questions : seules les grandes lignes sont notées.</p>` : ""}<p class="hint" data-as-bilan>${esc(essentiel)}</p>${P.bilan.alertes.map(a => `<div class="as-al">${esc(a)}</div>`).join("")}
+    ${P.parcours === "autre" ? `<p class="hint">Ce type de projet n'a pas encore ses propres questions : seules les grandes lignes sont notées.</p>` : ""}<p class="hint" data-as-bilan>${esc(essentiel)}</p>${P.bilan.alertes.map(a => `<div class="as-al">${esc(a)}</div>`).join("")}${cherchable() ? `<div class="ctas"><button type="button" class="btn primary" data-as-chercher${cherche ? " disabled" : ""}>Chercher des biens</button></div>` : ""}
     ${plein.map(([t, L]) => `<h4>${t}</h4>${L.map(ligne).join("")}`).join("")}
     <h4>Ajouter une information</h4>${edition && vides.includes(edition) ? formulaire(edition) : ""}<div class="as-plus">${vides.filter(k => k !== edition).map(k => `<button type="button" class="btn sm" data-as-modifier="${k}">${esc(E.champs[k].nom)}</button>`).join("")}</div>
     <details${z.querySelector("details") && z.querySelector("details").open ? " open" : ""}><summary>Mes projets et mes données</summary><div class="ctas"><button type="button" class="btn sm" data-as-nouveau>Nouveau projet</button><button type="button" class="btn sm" data-as-telecharger>Télécharger mes données</button></div>
@@ -154,11 +185,11 @@ async function envoyer(texte) {
     if (!souci.renvoi) { brouillon = brouillon || texte; const t = $("#as-texte"); if (t && !t.value) t.value = brouillon; } // rien de ce qui a été écrit n'est perdu
     return fil();
   }
-  E.messages.push({ auteur: "personne", texte, choix: [] }, r.message); refuses = r.refuses; poser(r.projet); fil(); resume();
+  E.messages.push({ auteur: "personne", texte, choix: [] }, r.message); refuses = r.refuses; poser(r.projet); fil(); resume(); biens();
 }
 async function modifier(champ, valeur, importance) {
   const v = vue, id = E.projet.id;
-  try { const r = await serveur({ action: "modifier", projet: id, champ, valeur, importance }); if (!ouverte(v) || E.projet.id !== id) return; if (edition === champ) edition = ""; poser(r.projet); resume(); fil(); }
+  try { const r = await serveur({ action: "modifier", projet: id, champ, valeur, importance }); if (!ouverte(v) || E.projet.id !== id) return; if (edition === champ) edition = ""; poser(r.projet); resume(); fil(); biens(); }
   catch (e) {
     if (!ouverte(v)) return; const m = $("[data-as-edit] .msg");
     if (m && edition === champ) { m.hidden = false; m.textContent = e.message; } else { resume(); dire(e.message, true); }
@@ -181,13 +212,73 @@ async function telecharger() {
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   } catch (e) { dire("Téléchargement impossible. Vérifiez votre connexion.", true); }
 }
-const montrer = p => { panneau = p; const z = $(".as"); z.dataset.panneau = p; for (const b of z.querySelectorAll("[data-as-onglet]")) b.setAttribute("aria-selected", b.dataset.asOnglet === p); if (p === "conversation") fil(); };
+/* ---------- Biens recommandés : filtres et note viennent du serveur, cet écran ne calcule rien ---------- */
+const cherchable = () => !!conf.catalogueActif && E.projet.bilan.pret && E.projet.parcours !== "autre";
+const empreinte = p => JSON.stringify([p.parcours, p.criteres]), liste = L => L.map(x => `<li class="${x[0]}"><span class="s" aria-hidden="true">${{ plus: "+", moins: "−", doute: "?" }[x[0]]}</span><span>${esc(x[1])}</span></li>`).join("");
+const min1 = t => t[0].toLowerCase() + t.slice(1);
+function calcul(a) {
+  const n = v => B.nf(1).format(v);
+  return `<details><summary>Comment la note est calculée</summary><table class="as-cal"><tbody>${a.criteres.map(c => `<tr><td>${esc(c.nom)}<br><small>${esc(IMPORTANCES[c.importance].toLowerCase())}</small></td><td>${esc(c.detail)}</td><td>${c.statut === "inconnu" ? "non compté" : `${n(c.points)} sur ${n(c.sur)}`}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td><b>${n(a.points)} sur ${n(a.sur)}</b></td></tr></tbody></table>
+    <p class="hint">Indispensable compte 3, important 2, souhaité 1. Presque respecté compte pour moitié. Cette note mesure l'accord avec vos critères, pas la qualité du bien ni sa rentabilité.</p></details>`;
+}
+function points(a) {
+  const de = s => a.criteres.filter(c => c.statut === s).map(c => c.detail), doute = a.criteres.filter(c => c.statut === "inconnu").map(c => c.detail).concat(a.averifier.map(t => `À vérifier, vous voulez l'éviter : ${t}`));
+  return `<ul class="as-pts">${liste(de("ok").concat(a.atouts).map(t => ["plus", t]))}${liste(de("non").concat(de("presque"), a.attention).map(t => ["moins", t]))}${liste(doute.map(t => ["doute", t]))}</ul>`;
+}
+const manquants = a => { const n = a.criteres.filter(c => c.statut === "inconnu").length; return n ? `<small>${n} critère${n > 1 ? "s" : ""} sur ${a.criteres.length}<br>non précisé${n > 1 ? "s" : ""}</small>` : ""; };
+const donnees = a => `Données : ${a.donnees.connues} sur ${a.donnees.sur} renseignées${a.donnees.manque.length ? `, sans ${a.donnees.manque.join(", ")}` : ""}.${a.donnees.jours === null ? "" : ` En vente depuis ${a.donnees.jours < 1 ? "moins d'un jour" : B.plural(a.donnees.jours, "jour")}.`}`;
+const carte = b => `<article class="as-b">${b.photo ? `<img class="ph" src="${esc(b.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="ph">Sans photo</div>`}<div><div class="as-bt"><div><h4>${esc(b.titre)}</h4>
+  <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p><p>${esc([b.type[0].toUpperCase() + b.type.slice(1), b.ville, b.surface ? B.nf(1).format(b.surface) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : "", b.chambres ? B.plural(b.chambres, "chambre") : ""].filter(Boolean).join(" · "))}</p></div>
+  <div class="as-n ${b.avis.groupe}">${b.avis.note === null ? "<small>Pas de note</small>" : `<b>${b.avis.note}</b><small>sur 100</small>`}${manquants(b.avis)}</div></div>
+  ${points(b.avis)}${calcul(b.avis)}<p class="hint">${esc(donnees(b.avis))}${b.sources.length ? ` Source : ${esc(b.sources.join(", "))}.` : ""}</p>
+  <div class="ctas"><button type="button" class="btn sm" data-as-voir="${esc(b.id)}">${E.projet.parcours === "locatif" ? "Voir et simuler" : "Voir l'annonce"}</button></div></div></article>`;
+function biens() {
+  const z = $(".as-biens"); if (!z) return; const P = E.projet, R = recherches[P.id];
+  if (cherche) { z.innerHTML = `<p class="hint" role="status">Recherche des biens et calcul des notes…</p>`; return; }
+  const bouton = (t, x) => `<div class="ctas"><button type="button" class="btn primary" data-as-chercher>${t}</button></div>${x || ""}`, quota = `<p class="hint">Annonces fournies par Regroupe Immo. Pendant l'essai, une recherche utilise jusqu'à 20 annonces du quota.</p>`;
+  if (!cherchable()) { z.innerHTML = `<p class="hint">${P.parcours === "autre" ? "La recherche est prête pour l'investissement locatif et la résidence principale. Les autres projets viendront ensuite." : `La recherche s'ouvre dès que le type de projet, le lieu, le budget et le type de bien sont connus et confirmés.`}</p><div class="ctas"><button type="button" class="btn" data-as-main>Compléter mon projet</button></div>`; return; }
+  if (!R) { z.innerHTML = `<p>Votre projet contient l'essentiel. Chaque bien trouvé recevra une note sur 100 selon vos critères.</p>${bouton("Chercher des biens", quota)}`; return; }
+  if (R.erreur) { z.innerHTML = `<div class="as-m err">${esc(R.erreur)}</div>${bouton("Réessayer")}`; return; }
+  const n = R.biens.length, ecartes = Object.entries(R.ecartes), nb = ecartes.reduce((s, [, x]) => s + x, 0);
+  z.innerHTML = (R.pour !== empreinte(P) ? `<div class="as-al">Votre projet a changé depuis cette recherche. <button type="button" class="btn sm" data-as-chercher>Relancer</button></div>` : "")
+    + `<p><b>${n ? `${B.plural(n, "bien")} noté${n > 1 ? "s" : ""}` : "Aucun bien à vous proposer"}</b> · ${esc(R.lieux.join(", "))}${R.total > R.lus ? `, parmi ${R.plafonne ? "plus de " : ""}${B.nf(0).format(R.total)} annonces. Les plus récentes d'abord` : ""}.</p>
+    <p class="hint">Filtres utilisés : ${esc(R.filtres.join(", ") || "aucun")}.${nb ? ` ${B.plural(nb, "bien")} écarté${nb > 1 ? "s" : ""}, à éviter selon vous (${esc(ecartes.map(([k]) => k).join(", "))}).` : ""}</p>`
+    + (R.elargi.length ? `<div class="as-al">Recherche élargie avec votre accord : ${esc(R.elargi.join(", "))}. Votre projet n'est pas modifié, et les notes suivent toujours vos critères de départ. <button type="button" class="btn sm" data-as-chercher>Revenir à mes critères</button></div>` : "")
+    + (R.inconnus.length ? `<div class="as-al">Lieu non reconnu, laissé de côté : ${esc(R.inconnus.join(", "))}.</div>` : "") + R.remarques.map(t => `<div class="as-al">${esc(t)}</div>`).join("")
+    + (R.nonCompares.length || R.aConfirmer.length ? `<p class="hint">${R.nonCompares.length ? `Pas encore vérifiable dans les annonces, donc hors de la note : ${esc(R.nonCompares.map(min1).join(", "))}. ` : ""}${R.aConfirmer.length ? `À confirmer dans votre projet pour être pris en compte : ${esc(R.aConfirmer.map(min1).join(", "))}.` : ""}</p>` : "")
+    + GROUPES_BIENS.map(([g, t]) => { const L = R.biens.filter(b => b.avis.groupe === g); return L.length ? `<h3>${t} <small>${L.length}</small></h3>${L.map(carte).join("")}` : ""; }).join("")
+    + (R.propositions.length ? `<h3>Élargir la recherche ?</h3><p class="hint">Peu de biens correspondent. Choisissez ce que vous acceptez d'assouplir, pour cette recherche seulement.</p><div class="as-choix">${R.propositions.map(p => `<button type="button" class="btn sm" data-as-elargir="${esc(p.cle)}">${esc(p.texte)}</button>`).join("")}</div>` : "")
+    + (R.suite ? `<div class="ctas"><button type="button" class="btn" data-as-suite>Voir d'autres annonces</button></div>` : "") + `<p class="msg ia-msg err" data-as-bmsg role="alert"></p>` + quota;
+}
+async function chercher(elargir, suite) {
+  if (cherche || !cherchable()) return; const v = vue, P = E.projet, avant = recherches[P.id], pour = empreinte(P), haut = $(".as-biens").scrollTop;
+  cherche = true; if (panneau !== "biens") montrer("biens"); if (suite) $("[data-as-suite]").disabled = true; else { biens(); resume(); }
+  let r, err = ""; try { r = await serveur({ projet: P.id, elargir, suite: suite ? avant.suite : undefined }, "trouver-biens"); } catch (e) { err = e.message; }
+  cherche = false;
+  if (err) { if (!suite && (!avant || avant.erreur)) recherches[P.id] = { erreur: err }; }
+  else if (suite) {
+    const rang = g => GROUPES_BIENS.findIndex(x => x[0] === g); avant.biens = avant.biens.concat(r.biens.filter(b => !avant.biens.some(x => x.id === b.id))).sort((x, y) => rang(x.avis.groupe) - rang(y.avis.groupe) || (y.avis.note === null ? -1 : y.avis.note) - (x.avis.note === null ? -1 : x.avis.note));
+    avant.lus += r.lus; avant.suite = r.suite; for (const k in r.ecartes) avant.ecartes[k] = (avant.ecartes[k] || 0) + r.ecartes[k];
+  } else recherches[P.id] = Object.assign(r, { pour, cles: elargir });
+  if (!ouverte(v)) return; resume(); fil(); biens();
+  if (E.projet.id === P.id) { $(".as-biens").scrollTop = suite || err ? haut : 0; if (err && $("[data-as-bmsg]")) $("[data-as-bmsg]").textContent = err; }
+}
+function voir(id) {
+  const b = recherches[E.projet.id].biens.find(x => x.id === id), a = b.avis; POSITION[E.projet.id] = $(".as-biens").scrollTop;
+  C.voirBien(id, { retour: "data-as-retour", simuler: E.projet.parcours === "locatif", avis: `<div class="as-av"><p><b>${a.note === null ? "Pas de note" : `${a.note} sur 100`}</b> selon votre projet</p>${points(a)}${calcul(a)}</div>` });
+}
+const montrer = p => { panneau = p; const z = $(".as"); z.dataset.panneau = p; for (const b of z.querySelectorAll("[data-as-onglet]")) b.setAttribute("aria-selected", b.dataset.asOnglet === p); if (p === "conversation") fil(); if (p === "biens") biens(); };
 
 const ouvrir = () => C.avecCompte("assistant");
 document.addEventListener("click", async ev => {
   const c = s => ev.target.closest && ev.target.closest(s); let b;
   if (c("[data-as-ouvrir]")) return ouvrir();
+  if (c("[data-as-retour]")) { vue++; dessiner(); $(".as-biens").scrollTop = POSITION[E.projet.id] || 0; return; }
   if (!c(".as")) return;
+  if (c("[data-as-chercher]")) return chercher([]);
+  if (b = c("[data-as-elargir]")) return chercher(recherches[E.projet.id].cles.concat(b.dataset.asElargir));
+  if (c("[data-as-suite]")) return chercher(recherches[E.projet.id].cles, true);
+  if (b = c("[data-as-voir]")) return voir(b.dataset.asVoir);
   if (b = c("[data-as-onglet]")) return montrer(b.dataset.asOnglet);
   if (b = c("[data-as-choix]")) return envoyer(b.dataset.asChoix);
   if (c("[data-as-renvoi]")) return envoyer(souci.renvoi);

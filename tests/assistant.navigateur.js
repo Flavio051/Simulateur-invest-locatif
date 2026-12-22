@@ -22,10 +22,11 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
       A.appels.push({ u: u.pathname, corps: q.postDataJSON() });
       if (A.mode === "coupe") return r.abort();
       if (u.pathname.startsWith("/rest/")) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify([{ id: 1, table: u.pathname.split("/").pop() }]) });
-      if (!/functions\/v1\/assistant/.test(u.pathname)) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
-      const x = await fetch(`http://localhost:${port}/?monde=${monde}&mode=${A.mode}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer a", Origin: "https://site.fr" }, body: q.postData() });
+      if (!/functions\/v1\/(assistant|trouver-biens)$/.test(u.pathname)) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
+      const x = await fetch(`http://localhost:${port}/${u.pathname.split("/").pop()}?monde=${monde}&mode=${A.mode}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer a", Origin: "https://site.fr" }, body: q.postData() });
       await r.fulfill({ status: x.status, headers: h, contentType: "application/json", body: await x.text() }).catch(() => {});
     });
+    await ctx.route("https://photos.test/**", r => r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#8fb3c9"/><path d="M90 160 200 80l110 80v90H90z" fill="#f3efe6"/><text x="200" y="285" text-anchor="middle" font-size="20" font-family="sans-serif" fill="#123">Image d'essai</text></svg>` }));
     Object.assign(A, {
       compte: async () => { await p.evaluate(() => { const b = o => btoa(JSON.stringify(o)).replace(/=/g, ""), exp = Math.floor(Date.now() / 1000) + 3600; localStorage.setItem("sb-projet-auth-token", JSON.stringify({ access_token: b({ alg: "HS256", typ: "JWT" }) + "." + b({ sub: "u1", exp }) + ".c2ln", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user: { id: "u1", email: "a@exemple.fr" } })); }); await p.reload(); },
       ouvrir: async () => { await p.click(".as-bulle"); await p.waitForSelector(".as"); },
@@ -36,12 +37,13 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
     });
     await p.goto(U); if (!o.anonyme) await A.compte(); return A;
   };
-  try {
-    { // Désactivé : aucune trace. Sans compte : l'e-mail d'abord, rien n'est envoyé
+  try { // parcours indépendants, chacun avec sa base : menés en même temps
+    await Promise.all([
+    (async () => { // Désactivé : aucune trace. Sans compte : l'e-mail d'abord, rien n'est envoyé
       const Z = await appareil("z", { sans: true, anonyme: true }); assert.strictEqual(await Z.p.locator("[data-as-ouvrir]").count(), 0); await Z.fin();
       const A = await appareil("z", { anonyme: true }); await A.p.click(".as-bulle"); await A.p.waitForSelector("#ia-mail"); assert.ok(!A.appels.some(x => /assistant/.test(x.u))); await A.fin(); console.log("ok  désactivé, puis sans compte");
-    }
-    { // Conversation complète sur ordinateur
+    })(),
+    (async () => { // Conversation complète sur ordinateur
       const A = await appareil("un"), { p } = A; await A.photo("ordi-accueil-site"); await A.ouvrir(); assert.match(await p.textContent(".as-fil"), /intelligence artificielle/); await A.photo("ordi-1");
       await p.click("[data-as-choix='Je veux acheter pour y habiter']"); await p.waitForFunction(() => /quel secteur/.test(document.querySelector(".as-fil").textContent)); assert.strictEqual(await p.inputValue("#as-parcours"), "residence");
       await p.fill("#as-texte", "Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await p.press("#as-texte", "Enter"); await p.waitForSelector(".as-attend"); assert.ok(await p.isDisabled("[data-as-form] button")); await p.waitForSelector("[data-as-choix='Oui, 3 chambres']");
@@ -66,16 +68,37 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
       await p.click("[data-as-effacer]"); await p.click("button:has-text('Oui, supprimer')"); await p.waitForFunction(() => !document.querySelector(".as-m.moi")); assert.match(await A.critere("zones").textContent(), /Reims/);
       await p.click("[data-as-nouveau]"); await p.waitForSelector("#as-projet"); assert.strictEqual(await p.locator(".as-l").count(), 0); await p.selectOption("#as-projet", "p1"); await p.waitForSelector("[data-as-modifier=zones].lnk"); if (!await p.locator(".as-resume details[open]").count()) await p.click(".as-resume summary");
       await p.click("[data-as-supprimer]"); await p.click("button:has-text('Oui, supprimer')"); await p.waitForFunction(() => document.querySelector(".as") && !document.querySelector(".as-l")); assert.strictEqual(await p.locator("#as-projet").count(), 0); await A.fin(); console.log("ok  données et projets");
-    }
-    { // Téléphone : conversation et résumé en deux onglets, menu
+    })(),
+    (async () => { // Téléphone : conversation et résumé en deux onglets, menu
       const A = await appareil("deux", TEL), { p } = A; await A.photo("tel-accueil-site"); await p.click("#m-menu"); await p.click(".mlist [data-as-ouvrir]"); await p.waitForSelector(".as"); await A.photo("tel-1");
       await p.tap("[data-as-choix='Je veux acheter pour y habiter']"); await p.waitForFunction(() => /quel secteur/.test(document.querySelector(".as-fil").textContent)); await A.dire("Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await A.photo("tel-2");
       assert.ok(!await p.isVisible(".as-resume")); await p.tap("[data-as-onglet=resume]"); assert.ok(await p.isVisible(".as-resume")); assert.ok(!await p.isVisible(".as-conv")); await A.photo("tel-resume");
       await p.selectOption("#as-parcours", "locatif"); await p.waitForSelector("[data-as-modifier=rendement_min]"); assert.strictEqual(await p.locator("[data-as-modifier=foyer]").count(), 0); await A.fin(); console.log("ok  téléphone");
-    }
-    { // Clé de l'IA absente : le résumé se remplit à la main. Compte hors test : refus clair. Thème sombre
+    })(),
+    (async () => { // Recherche personnalisée : note, manques, élargissement sur accord, fiche, retour
+      const A = await appareil("cinq"), { p } = A, envois = () => A.appels.filter(x => /trouver-biens/.test(x.u) && x.corps.projet); await A.ouvrir();
+      await p.click("[data-as-onglet=biens]"); assert.match(await p.textContent(".as-biens"), /dès que le type de projet/); assert.strictEqual(await p.locator("[data-as-chercher]").count(), 0); await p.click("[data-as-onglet=conversation]");
+      await A.dire("Je veux acheter pour y habiter"); await A.dire("Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await A.dire("Oui, 3 chambres"); assert.strictEqual(envois().length, 0, "aucune annonce consommée sans clic"); await A.photo("biens-conversation");
+      await p.click(".as-fil [data-as-chercher]"); await p.waitForSelector(".as-b"); const t = await p.textContent(".as-biens"); assert.strictEqual(await p.locator(".as-b").count(), 3); assert.match(t, /<b>sans chambres/, "le titre n'est jamais du HTML");
+      assert.deepStrictEqual(await p.locator(".as-n").allTextContents(), ["100sur 100", "100sur 1001 critère sur 4non précisé", "88sur 100"]); assert.match(t, /À vérifier : une information indispensable manque/); assert.match(t, /Nombre de chambres non précisé/); assert.match(t, /À confirmer dans votre projet.*pièces minimum/); assert.deepStrictEqual(envois()[0].corps, { projet: "p1", elargir: [] }); await A.photo("biens-ordi");
+      await p.click(".as-b summary >> nth=2"); assert.match(await p.locator(".as-b").nth(2).textContent(), /2 chambres pour 3 demandées.*presque|1,5 sur 3/); await A.photo("biens-calcul");
+      await p.click("[data-as-elargir=budget]"); await p.waitForFunction(() => /élargie avec votre accord/.test(document.querySelector(".as-biens").textContent)); assert.strictEqual(await p.locator(".as-b").count(), 4); assert.match(await p.textContent(".as-biens"), /Budget dépassé de 5\s%/); assert.match(await A.critere("budget_max").textContent(), /250\s000/, "projet intact"); await A.photo("biens-elargi");
+      await p.locator("[data-as-voir]").nth(2).click(); await p.waitForSelector("[data-as-retour]"); const f = await p.textContent("#dialog"); assert.match(f, /sur 100 selon votre projet/); assert.match(f, /Annonce d'origine : Exemple/); assert.strictEqual(await p.locator("[data-tr-simuler]").count(), 0, "pas de rendement pour une résidence"); await A.photo("biens-fiche");
+      const n = envois().length; await p.click("[data-as-retour]"); await p.waitForSelector(".as-b"); assert.strictEqual(envois().length, n, "le retour ne relance rien");
+      await p.click("[data-as-modifier=chambres_min]"); await p.fill("#as-v", "2"); await p.click("[data-as-edit] [type=submit]"); await p.waitForFunction(() => /a changé depuis/.test(document.querySelector(".as-biens").textContent)); assert.strictEqual(envois().length, n);
+      A.mode = "sans-cle"; await p.click(".as-biens .as-al [data-as-chercher]"); await p.waitForFunction(() => /clé/.test((document.querySelector("[data-as-bmsg]") || {}).textContent)); assert.strictEqual(await p.locator(".as-b").count(), 4, "les résultats restent en cas de panne"); A.mode = "";
+      await A.fin(); console.log("ok  recherche personnalisée");
+    })(),
+    (async () => { // Téléphone, locatif rempli à la main sans IA : la recherche marche, et la fiche mène au simulateur
+      const A = await appareil("six", Object.assign({ mode: "sans-ia" }, TEL)), { p } = A; await A.ouvrir(); await p.tap("[data-as-onglet=resume]"); await p.selectOption("#as-parcours", "locatif"); await p.waitForSelector("[data-as-modifier=rendement_min]");
+      for (const [k, v] of [["zones", "Reims"], ["budget_max", "250000"], ["type_bien", "Maison"], ["rendement_min", "7"]]) { await p.tap(`[data-as-modifier=${k}]`); await p.fill("#as-v", v); await p.tap("[data-as-edit] [type=submit]"); await p.waitForSelector("[data-as-edit]", { state: "detached" }); }
+      await A.photo("biens-tel-projet"); await p.tap(".as-resume [data-as-chercher]"); await p.waitForSelector(".as-b"); const t = await p.textContent(".as-biens"); assert.match(t, /hors de la note : rendement brut minimum/); assert.match(t, /DPE F : location interdite sans travaux à partir de 2028/); await A.photo("biens-tel");
+      await p.locator("[data-as-voir]").first().tap(); await p.waitForSelector("[data-tr-simuler]"); await A.photo("biens-tel-fiche"); await p.tap("[data-tr-simuler]"); await p.waitForFunction(() => /239\s?000/.test(document.querySelector("#dialog").textContent + [...document.querySelectorAll("#dialog input")].map(x => x.value).join(" "))); await A.fin(); console.log("ok  recherche sur téléphone et simulation");
+    })(),
+    (async () => { // Clé de l'IA absente : le résumé se remplit à la main. Compte hors test : refus clair. Thème sombre
       const A = await appareil("trois", Object.assign({ mode: "sans-ia", colorScheme: "dark" }, TEL)), { p } = A; await A.ouvrir(); assert.strictEqual(await p.locator("#as-texte").count(), 0); await A.photo("tel-sans-ia"); await p.tap("[data-as-main]"); await p.selectOption("#as-parcours", "locatif"); await p.tap("[data-as-modifier=rendement_min]"); await p.fill("#as-v", "7,5"); await A.photo("tel-saisie"); await p.tap("[data-as-edit] [type=submit]"); await p.waitForSelector("[data-as-edit]", { state: "detached" }); assert.match(await A.critere("rendement_min").textContent(), /7,5 %/); await A.fin();
       const X = await appareil("quatre", { mode: "refuse" }); await X.p.click(".as-bulle"); await X.p.waitForFunction(() => /phase de test/.test(document.querySelector("#dialog").textContent)); await X.fin(); console.log("ok  sans IA, et compte hors test");
-    }
+    })(),
+    ]);
   } finally { await nav.close(); srv.close(); deno.removeAllListeners("exit"); deno.kill(); }
 })().catch(e => { console.error(e); process.exit(1); });

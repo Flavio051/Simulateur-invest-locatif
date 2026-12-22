@@ -8,7 +8,7 @@ const L = (x = {}) => ({ id: ID, title: "", property_type: "appartement", price:
 function banc(reponse: unknown, status = 200, o: Partial<Services> = {}) {
   const vus: string[] = [];
   const s: Services = {
-    origines: ["https://site.test"], testeurs: ["moi@exemple.fr"], cle: "cle-test",
+    origines: ["https://site.test"], testeurs: ["moi@exemple.fr"], cle: "cle-test", projet: () => Promise.resolve(null),
     utilisateur: (t) => Promise.resolve(t === "moi" ? { id: "u1", email: "Moi@exemple.fr" } : t === "autre" ? { id: "u2", email: "autre@exemple.fr" } : t === "vide" ? { id: "u3", email: "" } : null),
     appel: ((u: string, i: RequestInit) => { vus.push(u); assert.equal(new Headers(i.headers).get("authorization"), "Bearer cle-test"); return Promise.resolve(Response.json(reponse, { status })); }) as unknown as typeof fetch, ...o,
   };
