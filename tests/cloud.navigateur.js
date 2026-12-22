@@ -7,6 +7,7 @@ if (!POSTGREST || !SECRET || !SUPABASE_JS) { console.error("POSTGREST, SECRET et
 const U1 = "00000000-0000-0000-0000-000000000001", U2 = "00000000-0000-0000-0000-000000000002", b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jeton = (sub, role = "authenticated") => { const t = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub, role, exp: Math.floor(Date.now() / 1000) + 3600 }); return t + "." + createHmac("sha256", SECRET).update(t).digest("base64url"); };
 const base = async (user, q = "", o = {}) => { const r = await fetch(`${POSTGREST}/sauvegardes${q}`, Object.assign({ headers: { Authorization: "Bearer " + jeton(user), "Content-Type": "application/json" } }, o)); assert.ok(r.ok, r.status + ""); const t = await r.text(); return t ? JSON.parse(t) : null; };
+const formule = async (id, jours) => { const r = await fetch(`${POSTGREST}/abonnements`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: U1, formule: id, fin: new Date(Date.now() + jours * 864e5).toISOString() }) }); assert.ok(r.ok, await r.text()); };
 const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 // La page servie donne en plus aux tests l'accès aux fonctions internes du simulateur
@@ -20,7 +21,7 @@ assert.notStrictEqual(page, source);
   const appareil = async (user, o = {}) => {
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, erreurs: [], appels: [], coupe: false, avant: null };
     p.on("pageerror", e => A.erreurs.push(e.message));
-    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans}}` }));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans},compteActif:true}` }));
     await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
     await ctx.route("https://geo.api.gouv.fr/**", r => r.abort());
     await ctx.route("https://projet.supabase.co/**", async r => {
@@ -53,7 +54,7 @@ assert.notStrictEqual(page, source);
   const vide = () => Promise.all([U1, U2].map(u => base(u, "?genre=neq.x", { method: "DELETE" })));
   const ecrits = A => A.appels.filter(x => /sauvegardes/.test(x.u) && x.m !== "GET");
   try {
-    await vide();
+    await vide(); await formule("premium", 30);
     { // Désactivée, ou pas encore activée : rien ne part
       const Z = await appareil(U1, { sans: true }); await Z.p.evaluate(() => T.openSims()); assert.strictEqual(await Z.p.locator("[data-cl-ouvrir]").count(), 0); await Z.fin();
       const A = await appareil(U1); await A.nouvelle("Lyon", 150000); await A.p.waitForTimeout(3600); assert.deepStrictEqual(A.appels, []); await A.fin(); console.log("ok  rien n'est envoyé avant l'activation");
@@ -103,6 +104,15 @@ assert.notStrictEqual(page, source);
         assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "pas de débordement");
       }
       const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cl-telecharger]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.ok(j.sims.some(s => s.name === "Lyon")); await A.fermer(); await B.fermer(); console.log("ok  écrans et téléchargement");
+    }
+    { // Mon compte : formule, consommation et toutes les données. L'abonnement est terminé : rien n'est perdu
+      await formule("premium", -1);
+      for (const [n, X] of [["ordi", A], ["tel", B]]) {
+        await X.p.evaluate(() => T.openSims()); await X.p.click("[data-cl-ouvrir]"); await X.p.click("[data-cp-ouvrir]"); await X.p.waitForSelector("#cp-formule .list"); assert.match(await X.p.textContent("#cp-formule"), /Formule Gratuit.*Simulations sauvegardées en ligne3 sur 3/s);
+        await X.p.click(".cp-d summary"); if (cap) await X.p.screenshot({ path: `${cap}/compte-${n}.png` }); assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cp-tout]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.strictEqual(j.sauvegardes.filter(x => x.contenu).length, 3); assert.deepStrictEqual(j.messages, []); assert.ok(!JSON.stringify(j).includes(U2)); await A.fermer(); await B.fermer();
+      await A.nouvelle("De trop", 5); await A.sync(); await A.ecran(); assert.match(await A.p.textContent("[data-cl-etat]"), /limite de ta formule/); await A.fermer(); assert.strictEqual((await A.sims())["De trop"], 5); await A.supprimer("De trop"); await A.sync(); console.log("ok  mon compte, et limite de la formule");
     }
     { // Autre compte sur le même appareil : rien n'est envoyé ni mélangé sans nouvelle activation
       const n = (await base(U1)).length; await B.compte(U2); await B.sync(); assert.strictEqual((await base(U2)).length, 0); await B.ecran(); assert.strictEqual(await B.p.locator("[data-cl-active]").count(), 1); if (cap) await B.p.screenshot({ path: `${cap}/cloud-tel-activation.png` }); assert.strictEqual((await base(U1)).length, n); await B.fermer(); await B.compte(U1); await B.sync(); console.log("ok  changement de compte");

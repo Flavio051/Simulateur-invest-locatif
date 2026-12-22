@@ -1,3 +1,4 @@
+import { lireDroits } from "../_shared/formule.ts";
 import { choisirIA } from "../_shared/ia-choix.ts";
 import { liste } from "../_shared/porte.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
@@ -15,6 +16,7 @@ Deno.serve((req) => traiter(req, {
   origines: liste(env("ORIGINES_AUTORISEES")),
   testeurs: liste(env("TESTEURS_CATALOGUE")),
   utilisateur,
+  droits: (user) => lireDroits(admin, user),
   projets: async (user) => ok<Projet[]>(await admin.from("projets").select(COLONNES).eq("user_id", user).order("modifie_le", { ascending: false }).limit(50)),
   creer: async (user) => ok<Projet>(await admin.from("projets").insert({ user_id: user }).select(COLONNES).single()),
   messages: async (user, projet) => ok<Ligne[]>(await admin.from("messages").select("auteur, texte, choix").eq("user_id", user).eq("projet_id", projet).order("id", { ascending: false }).limit(200)).reverse(),

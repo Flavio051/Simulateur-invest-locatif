@@ -145,9 +145,16 @@ SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f tests/assistant.sql
 ```
 
-## Quotas
+## Formules et limites
 
-Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être comptée par le fournisseur d'IA : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
+Une ligne par formule dans la table `formules`, une colonne par limite : analyses par mois, messages en 24 heures, projets, favoris par projet, simulations en ligne, alertes, accès à la recherche. Elles se changent dans la table, sans toucher au code. La fonction SQL `droits(compte)` dit quelle formule s'applique ; le serveur la relit à chaque demande.
+
+- Sans abonnement, ou abonnement terminé : gratuit. Rien n'est effacé, seuls les nouveaux ajouts sont refusés.
+- `MESSAGES_COMPTE_JOUR` reste un plafond de sécurité : la limite la plus basse gagne. À 60, il réduit la formule Pro (100).
+- Les comptes de test doivent avoir une formule avec recherche. À faire juste après la migration `20261223000000_formules.sql`, avant de déployer `trouver-biens`.
+- Paiement : rien n'est branché. Un service de paiement devra écrire la ligne de `abonnements` et repousser `fin` à chaque échéance.
+
+Une analyse n'est décomptée que si elle réussit. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être comptée par le fournisseur d'IA : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Pour passer un compte en premium à la main :
 
 ```sql
 insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')
