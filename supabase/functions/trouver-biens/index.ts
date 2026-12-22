@@ -1,7 +1,7 @@
 import { liste } from "../_shared/porte.ts";
 import type { Criteres, Parcours } from "../_shared/projet.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
-import { type Suivi, traiter } from "./traiter.ts";
+import { type Analyse, type Suivi, traiter } from "./traiter.ts";
 
 const verifier = (r: { error: { code?: string; message: string } | null }) => { if (r.error) throw new Error(`${r.error.code || ""} ${r.error.message}`); };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -22,5 +22,16 @@ Deno.serve((req) => traiter(req, {
   oublier: async (user, projet, ref) => {
     const q = admin.from("biens_suivis").delete().eq("user_id", user).eq("projet_id", projet);
     verifier(await (ref === null ? q.eq("statut", "ecarte") : q.eq("ref", ref)));
+  },
+  analyses: async (user, projet) => {
+    const r = await admin.from("analyses_biens").select("ref, type, ville, chiffres, date:modifie_le").eq("user_id", user).eq("projet_id", projet).order("modifie_le", { ascending: false }).limit(50);
+    verifier(r);
+    return r.data as Analyse[];
+  },
+  garderAnalyse: async (user, projet, a, max) => {
+    verifier(await admin.from("analyses_biens").upsert({ user_id: user, projet_id: projet, source: "regroupe-immo", ...a, modifie_le: new Date().toISOString() }, { onConflict: "projet_id,source,ref" }));
+    const r = await admin.from("analyses_biens").select("id").eq("user_id", user).eq("projet_id", projet).order("modifie_le", { ascending: false }).range(max, max + 100);
+    verifier(r);
+    if (r.data!.length) verifier(await admin.from("analyses_biens").delete().in("id", r.data!.map((x) => x.id)));
   },
 }));

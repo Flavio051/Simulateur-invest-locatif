@@ -30,20 +30,23 @@ insert into public.biens_suivis (projet_id, user_id, ref, statut, loyer) values 
 do $$ begin assert (select count(*) = 1 and min(statut) = 'ecarte' and min(loyer) = 700 from public.biens_suivis), 'un seul suivi par bien'; end $$;
 select pg_temp.refuse($q$ update public.biens_suivis set statut = 'autre' $q$), pg_temp.refuse($q$ update public.biens_suivis set loyer = 0 $q$);
 
+insert into public.analyses_biens (projet_id, user_id, ref, chiffres) values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', '{"prix":100000}');
+select pg_temp.refuse($q$ update public.analyses_biens set chiffres = '[]' $q$);
+
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001"}';
-do $$ begin assert (select count(*) from public.projets) = 1 and (select count(*) from public.messages) = 2 and (select count(*) from public.biens_suivis) = 1, 'je lis mes lignes'; end $$;
-select pg_temp.refuse($q$ update public.projets set criteres = '{}' $q$), pg_temp.refuse($q$ delete from public.messages $q$), pg_temp.refuse($q$ update public.biens_suivis set commentaire = 'x' $q$), pg_temp.refuse($q$ delete from public.biens_suivis $q$),
+do $$ begin assert (select count(*) from public.projets) = 1 and (select count(*) from public.messages) = 2 and (select count(*) from public.biens_suivis) = 1 and (select count(*) from public.analyses_biens) = 1, 'je lis mes lignes'; end $$;
+select pg_temp.refuse($q$ update public.projets set criteres = '{}' $q$), pg_temp.refuse($q$ delete from public.messages $q$), pg_temp.refuse($q$ update public.biens_suivis set commentaire = 'x' $q$), pg_temp.refuse($q$ delete from public.biens_suivis $q$), pg_temp.refuse($q$ update public.analyses_biens set ville = 'x' $q$), pg_temp.refuse($q$ delete from public.analyses_biens $q$),
   pg_temp.refuse($q$ insert into public.projets (user_id) values ('00000000-0000-0000-0000-000000000001') $q$), pg_temp.refuse($q$ delete from public.echanges_ia $q$),
   pg_temp.refuse($q$ select public.reserver_echange('00000000-0000-0000-0000-000000000001', 9, 9) $q$),
   pg_temp.refuse($q$ select public.enregistrer_projet('00000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', null, '{}', '{}', null, null, null) $q$);
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002"}';
-do $$ begin assert (select count(*) from public.projets) + (select count(*) from public.messages) + (select count(*) from public.criteres_historique) + (select count(*) from public.biens_suivis) = 0, 'rien d''un autre compte'; end $$;
+do $$ begin assert (select count(*) from public.projets) + (select count(*) from public.messages) + (select count(*) from public.criteres_historique) + (select count(*) from public.biens_suivis) + (select count(*) from public.analyses_biens) = 0, 'rien d''un autre compte'; end $$;
 set local role anon;
-select pg_temp.refuse('select 1 from public.projets'), pg_temp.refuse('select 1 from public.messages'), pg_temp.refuse('select 1 from public.criteres_historique'), pg_temp.refuse('select 1 from public.echanges_ia'), pg_temp.refuse('select 1 from public.biens_suivis');
+select pg_temp.refuse('select 1 from public.projets'), pg_temp.refuse('select 1 from public.messages'), pg_temp.refuse('select 1 from public.criteres_historique'), pg_temp.refuse('select 1 from public.echanges_ia'), pg_temp.refuse('select 1 from public.biens_suivis'), pg_temp.refuse('select 1 from public.analyses_biens');
 
 reset role;
 delete from auth.users where id = '00000000-0000-0000-0000-000000000001';
-do $$ begin assert (select count(*) from public.projets) + (select count(*) from public.messages) + (select count(*) from public.criteres_historique) + (select count(*) from public.biens_suivis) = 0, 'compte supprimé : tout part'; end $$;
+do $$ begin assert (select count(*) from public.projets) + (select count(*) from public.messages) + (select count(*) from public.criteres_historique) + (select count(*) from public.biens_suivis) + (select count(*) from public.analyses_biens) = 0, 'compte supprimé : tout part'; end $$;
 rollback;
 select 'assistant : ok' as resultat;

@@ -18,7 +18,9 @@ const GROUPES_VENTE = { exact: "Annonces proches de votre bien", verifier: "Une 
 const recherches = {}, POSITION = {};
 /* Par projet : suivis = { référence: { statut, commentaire, loyer } } ; favoris = { biens, pour } relus chez le fournisseur ; etudes = biens analysés à l'écran ;
    sujets = biens joints aux messages ; loyers saisis. fiches : annonces complètes déjà lues. */
-const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {};
+const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {}, analyses = {}; // analyses : les plus récentes, relues sur le serveur
+/* La page « Votre projet immobilier » (espace.js) se redessine à chaque changement. */
+const signaler = () => racine.dispatchEvent(new Event("bilan-assistant"));
 let onglet = "resultats", charge = false, tri = "note";
 let E = null, vue = 0, attente = null, edition = "", cherche = false, panneau = "conversation", brouillon = "", souci = null, refuses = [];
 /* E : dernier état reçu du serveur ; vue : numéro de la fenêtre ouverte ; attente : message en cours d'envoi ; souci : { texte, renvoi } */
@@ -92,7 +94,7 @@ style.textContent = `
 .as-al{background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13.5px}
 .as-plus{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
 .as-resume summary{cursor:pointer;font-weight:600;margin-top:16px}
-.as-bulle{position:fixed;right:20px;bottom:20px;z-index:40;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--accent);color:var(--on-accent);box-shadow:0 8px 26px rgba(8,15,25,.28)}
+.as-bulle{position:fixed;right:20px;bottom:64px;z-index:40;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--accent);color:var(--on-accent);box-shadow:0 8px 26px rgba(8,15,25,.28)}
 .as-bulle:hover{filter:brightness(1.08)}
 .as-bulle svg{width:20px;height:20px}
 @media print{.as-bulle{display:none}}
@@ -133,7 +135,7 @@ async function ouvrirEcran(s, projet) {
   B.openModal(B.mHead(TITRE) + `<p class="hint" data-as-charge>Ouverture de votre projet…</p>`, { large: true });
   try {
     const r = await serveur({ action: "ouvrir", projet: projet || undefined }); if (v !== vue || !$("[data-as-charge]")) return;
-    E = r; dessiner();
+    E = r; dessiner(); signaler();
   } catch (e) {
     if (v !== vue || !$("[data-as-charge]")) return;
     B.openModal(B.mHead(TITRE) + `<p class="msg err">${esc(e.message)}</p><div class="ctas"><button type="button" class="btn primary" data-as-ouvrir>${e.code === "connexion" ? "Me reconnecter" : "Réessayer"}</button></div>`);
@@ -198,15 +200,16 @@ const titre = p => [E.parcours[p.parcours] || "Projet à préciser", p.criteres.
 const dire = (t, err) => { const m = $("[data-as-msg]"); if (m) { m.className = "msg" + (err ? " err" : ""); m.textContent = t; } };
 function poser(p) {
   if (E.projet.id === p.id && E.projet.parcours !== p.parcours) for (const M of [recherches, etudes, sujets]) delete M[p.id]; // autre type de projet : ni les mêmes biens, ni la même analyse
-  E.projet = p; const i = E.projets.findIndex(x => x.id === p.id); if (i < 0) E.projets.unshift(p); else E.projets[i] = p; }
+  E.projet = p; const i = E.projets.findIndex(x => x.id === p.id); if (i < 0) E.projets.unshift(p); else E.projets[i] = p; signaler(); }
 
 async function envoyer(texte) {
   texte = texte.trim(); if (!texte || attente) return;
-  const a = attente = { projet: E.projet.id, texte }; souci = null; refuses = []; brouillon = ""; if ($("#as-texte")) $("#as-texte").value = $("#as-texte").style.height = ""; fil();
+  const a = attente = { projet: E.projet.id, texte }; souci = null; refuses = []; brouillon = ""; if ($("#as-texte")) $("#as-texte").value = $("#as-texte").style.height = ""; fil(); signaler();
   let r = null, err = null; try { r = await serveur({ action: "message", projet: a.projet, texte, biens: (sujets[a.projet] || []).map(pourAssistant) }); } catch (e) { err = e; }
   attente = null;
-  if (!E || E.projet.id !== a.projet || !$(".as")) return; // fenêtre fermée ou autre projet : la réponse est enregistrée, elle s'affichera à la prochaine ouverture
+  if (!E || E.projet.id !== a.projet) return signaler(); // autre projet : la réponse est enregistrée, elle s'affichera à la prochaine ouverture
   if (err) {
+    signaler();
     souci = { texte: err.message, renvoi: ["quota", "plafond", "epuise", "ia", "cle", "connexion"].includes(err.code) ? "" : texte };
     if (!souci.renvoi) { brouillon = brouillon || texte; const t = $("#as-texte"); if (t && !t.value) t.value = brouillon; garder(texte); } // rien de ce qui a été écrit n'est perdu
     return fil();
@@ -230,7 +233,7 @@ function confirmer(bouton, texte, action) {
 async function telecharger() {
   try {
     const c = await C.charger(), sortie = { app: "bilan-locatif", contenu: "assistant immobilier" };
-    for (const t of ["projets", "messages", "criteres_historique", "echanges_ia", "biens_suivis"]) {
+    for (const t of ["projets", "messages", "criteres_historique", "echanges_ia", "biens_suivis", "analyses_biens"]) {
       sortie[t] = [];
       for (let i = 0; ; i += 1000) { const { data, error } = await c.from(t).select("*").order("id").range(i, i + 999); if (error) throw error; sortie[t].push(...data); if (data.length < 1000) break; }
     }
@@ -324,7 +327,7 @@ async function chercher(elargir, suite) {
     const rang = g => GROUPES_BIENS.findIndex(x => x[0] === g); avant.biens = avant.biens.concat(r.biens.filter(b => !avant.biens.some(x => x.id === b.id))).sort((x, y) => rang(x.avis.groupe) - rang(y.avis.groupe) || (y.avis.note === null ? -1 : y.avis.note) - (x.avis.note === null ? -1 : x.avis.note));
     avant.lus += r.lus; avant.suite = r.suite; for (const k in r.ecartes) avant.ecartes[k] = (avant.ecartes[k] || 0) + r.ecartes[k];
   } else { recherches[P.id] = Object.assign(r, { pour, cles: elargir }); noterSuivis(P.id, r.favoris); }
-  if (!ouverte(v)) return; resume(); fil(); biens();
+  signaler(); if (!ouverte(v)) return; resume(); fil(); biens();
   if (E.projet.id === P.id) { $(".as-biens").scrollTop = suite || err ? haut : 0; if (err && $("[data-as-bmsg]")) $("[data-as-bmsg]").textContent = err; }
 }
 function voir(id) {
@@ -344,15 +347,15 @@ function trouver(id) {
   return vu && Object.assign({}, vu, { avis: null });
 }
 const nomBien = id => { const b = trouver(id); return b ? `${b.type[0].toUpperCase() + b.type.slice(1)}${b.ville ? " à " + b.ville : ""}, ${B.eur(b.prix)}` : "ce bien"; };
-const direB = t => { const m = $("[data-as-bmsg]"); if (m) m.textContent = t; };
-async function suivre(id, corps) {
+const direB = t => { let m = $("[data-as-bmsg]"); if (!m && t && $(".as-biens")) { $(".as-biens").insertAdjacentHTML("beforeend", `<p class="msg ia-msg err" data-as-bmsg role="alert"></p>`); m = $("[data-as-bmsg]"); } if (m) m.textContent = t; };
+async function suivre(id, corps, dire = direB) {
   const P = E.projet, v = vue; if (!suivis[P.id]) suivis[P.id] = {};
   try {
     const r = await serveur(Object.assign({ projet: P.id, action: "suivre", bien: id }, corps), "trouver-biens"), avant = suivis[P.id][id];
     if (r.suivi) suivis[P.id][id] = r.suivi; else delete suivis[P.id][id];
     if (!(avant && r.suivi && avant.statut === r.suivi.statut)) delete favoris[P.id];
-    return true;
-  } catch (e) { if (ouverte(v)) direB(e.message); return false; }
+    signaler(); return true;
+  } catch (e) { if (dire !== direB || ouverte(v)) dire(e.message); return false; }
 }
 async function basculer(b, id, corps) { b.disabled = true; const v = vue, P = E.projet.id, z = $(".as-biens"), haut = z.scrollTop, ok = await suivre(id, corps); if (!ouverte(v) || E.projet.id !== P) return; b.disabled = false; if (ok) { biens(); $(".as-biens").scrollTop = haut; } }
 async function lireFavoris() {
@@ -361,7 +364,7 @@ async function lireFavoris() {
   charge = false; if (r) noterSuivis(P.id, r.favoris);
   favoris[P.id] = { pour, erreur: err, biens: r ? r.favoris.map(x => x.bien) : [], partis: r ? r.favoris.filter(x => !x.bien).map(x => x.ref) : [] };
   for (const b of favoris[P.id].biens) if (b) fiches[b.id] = Object.assign({}, b, { avis: null });
-  if (ouverte(v)) biens();
+  signaler(); if (ouverte(v)) biens();
 }
 function ecranFavoris(z, sous) {
   const P = E.projet, F = favoris[P.id];
@@ -383,7 +386,17 @@ function pourAssistant(id) {
 async function etudier(ids) {
   const P = E.projet, v = vue; if (!etudes[P.id]) POSITION[P.id] = $(".as-biens").scrollTop; direB("");
   try { for (const id of ids) if (!fiches[id]) fiches[id] = (await serveur({ id }, "trouver-biens")).bien; } catch (e) { if (ouverte(v)) { biens(); direB(e.message); } return; }
-  if (!ouverte(v) || E.projet.id !== P.id) return; etudes[P.id] = ids; biens(); $(".as-biens").scrollTop = 0;
+  if (!ouverte(v) || E.projet.id !== P.id) return; etudes[P.id] = ids; biens(); $(".as-biens").scrollTop = 0; ids.forEach(retenir);
+}
+/* Garde les chiffres de l'analyse pour la retrouver plus tard. Un échec ne gêne pas la lecture : l'analyse est déjà à l'écran. */
+async function retenir(id) {
+  const P = E.projet.id, b = fiches[id], a = analyse(id); if (a.bloque) return;
+  try { await serveur({ projet: P, action: "analyse", bien: id, type: b.type, ville: b.ville, chiffres: a.chiffres }, "trouver-biens"); delete analyses[P]; signaler(); } catch (e) {}
+}
+async function lireAnalyses() {
+  const P = E.projet.id; if (analyses[P]) return; analyses[P] = { charge: true, liste: [] };
+  try { analyses[P] = { liste: (await serveur({ projet: P, action: "analyses" }, "trouver-biens")).analyses }; } catch (e) { analyses[P] = { erreur: e.message, liste: [] }; }
+  signaler();
 }
 const LIGNES = [["note", "Accord avec votre projet", v => v + " sur 100"], ["prix", "Prix affiché"], ["prix_m2", "Prix au m²", v => B.nf(v < 100 ? 2 : 0).format(v) + " €"], ["surface", "Surface", v => B.nf(1).format(v) + " m²"], ["terrain", "Surface du terrain", v => B.nf(0).format(v) + " m²"], ["frais_notaire", "Frais de notaire"], ["agence", "Honoraires d'agence"], ["travaux", "Travaux"], ["mobilier", "Mobilier"], ["cout_total", "Coût total"], ["apport", "Apport"], ["emprunt", "À emprunter"], ["mensualite", "Mensualité, assurance comprise"], ["cout_credit", "Coût total du crédit"]];
 const LOCATIF = [["loyer_equilibre", "Loyer à partir duquel il se paie seul"], ["cashflow", "Reste chaque mois, après impôts"], ["cashflow_prudent", "Si ça se passe moins bien"], ["cashflow_difficile", "Si ça se passe mal"], ["rendement_brut", "Rendement brut", v => B.nf(1).format(v) + " %"], ["rendement_net", "Rendement net de charges", v => B.nf(1).format(v) + " %"], ["prix_equilibre", "Prix auquel il se paierait seul"]];
@@ -412,7 +425,7 @@ function etude(z) {
 async function poserLoyer(champ) {
   const id = champ.dataset.asLoyer, n = Math.round(parseFloat(champ.value.replace(/[\s\u00a0\u202f€]/g, "").replace(",", "."))), v = champ.value.trim() ? n : null;
   if (v !== null && !(v > 0 && v <= 100000)) return direB("Ce loyer ne convient pas : indiquez un montant par mois.");
-  const garde = suivi(id) && suivi(id).statut === "favori"; loyers[E.projet.id + id] = v; const haut = $(".as-biens").scrollTop; biens(); $(".as-biens").scrollTop = haut;
+  const garde = suivi(id) && suivi(id).statut === "favori"; loyers[E.projet.id + id] = v; const haut = $(".as-biens").scrollTop; biens(); $(".as-biens").scrollTop = haut; retenir(id);
   if (garde) await suivre(id, { loyer: v });
 }
 function demander(q) {
@@ -453,7 +466,7 @@ document.addEventListener("click", async ev => {
   if (c("[data-as-telecharger]")) return telecharger();
   if (b = c("[data-as-nouveau]")) {
     b.disabled = true; const v = vue;
-    try { const r = await serveur({ action: "creer" }); if (!ouverte(v)) return; poser(r.projet); E.messages = []; edition = ""; souci = null; panneau = "conversation"; dessiner(); } catch (e) { b.disabled = false; dire(e.message, true); }
+    try { const r = await serveur({ action: "creer" }); if (!ouverte(v)) return; poser(r.projet); E.messages = []; edition = ""; souci = null; panneau = "conversation"; dessiner(); signaler(); } catch (e) { b.disabled = false; dire(e.message, true); }
     return;
   }
   if (b = c("[data-as-effacer]")) return confirmer(b, "Effacer toute la conversation de ce projet ? Le résumé est gardé.", async () => { const v = vue; await serveur({ action: "effacer", projet: E.projet.id }); if (!ouverte(v)) return; garder(""); E.messages = []; souci = null; fil(); resume(); dire("La conversation est effacée."); });
@@ -479,5 +492,16 @@ const lanceur = document.createElement("button"); lanceur.type = "button"; lance
 lanceur.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg><span>Assistant immobilier</span>`;
 document.body.appendChild(lanceur);
 C.ecrans.assistant = { titre: TITRE, ouvrir: s => ouvrirEcran(s) };
-racine.BilanAssistant = { ouvrir };
+/* Ce que la page « Votre projet immobilier » utilise. Elle affiche ; tout ce qui agit reste ici. */
+const fenetre = (p, sous) => { vue++; edition = ""; panneau = p; if (sous) { onglet = sous; delete etudes[E.projet.id]; } dessiner(); };
+racine.BilanAssistant = {
+  ouvrir, etat: () => E, titre, nom, lisible, cherchable, vend, loue, trier, points, suivi, departs: DEPARTS, libelle: CHERCHER, essentielGroupes: GROUPES, enCours: () => ({ message: !!attente, recherche: cherche }),
+  charger: async projet => { const r = await serveur({ action: "ouvrir", projet: projet || undefined }); if ($(".as")) return; E = r; souci = null; refuses = []; signaler(); },
+  creer: async () => { const r = await serveur({ action: "creer" }); poser(r.projet); E.messages = []; souci = null; signaler(); },
+  montrer: fenetre, dire: t => { fenetre("conversation"); envoyer(t); }, chercher: () => { fenetre("biens", "resultats"); chercher([]); }, etudier: id => { fenetre("biens", "resultats"); etudier([id]); }, voir: id => { fenetre("biens", "resultats"); voir(id); },
+  garder: (id, oui, dire) => suivre(id, { statut: oui ? "favori" : null }, dire),
+  resultats: () => { const R = recherches[E.projet.id]; return R && Object.assign({ perime: !R.erreur && R.pour !== empreinte(E.projet) }, R); },
+  favoris: () => { const F = favoris[E.projet.id]; if ((!F || (!F.erreur && perime(F, E.projet))) && !charge) lireFavoris(); return F && !perime(F, E.projet) ? F : null; }, relireFavoris: () => { delete favoris[E.projet.id]; signaler(); },
+  analyses: () => { const A = analyses[E.projet.id]; if (!A) lireAnalyses(); return A && !A.charge ? A : null; }, relireAnalyses: () => { delete analyses[E.projet.id]; signaler(); }
+};
 })(typeof window === "undefined" ? {} : window);

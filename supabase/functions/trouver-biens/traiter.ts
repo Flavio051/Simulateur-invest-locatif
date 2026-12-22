@@ -3,11 +3,13 @@ import { type Entree, estTesteur, passer } from "../_shared/porte.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { chercher, ErreurCatalogue, type Fiche, lireFiche, parametres } from "../_shared/catalogue.ts";
 import { bilan, type Criteres, essentiels, nomDe, type Parcours } from "../_shared/projet.ts";
+import { type BienEtudie, lireBiens } from "../_shared/etude.ts";
 import { noter } from "../_shared/note.ts";
 import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
 
 export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null }
-export const FAVORIS_MAX = 20, ECARTES_MAX = 500;
+export interface Analyse { ref: string; type: string; ville: string; chiffres: BienEtudie["chiffres"]; date: string }
+export const FAVORIS_MAX = 20, ECARTES_MAX = 500, ANALYSES_MAX = 20;
 const REF = /^[0-9a-f-]{36}$/i;
 const sansContact = (f: Fiche) => ({ ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) });
 
@@ -17,6 +19,8 @@ export interface Services extends Entree { testeurs: string[]; cle: string; appe
   suivis(user: string, projet: string): Promise<Suivi[]>;
   suivre(user: string, projet: string, s: Suivi): Promise<void>;
   oublier(user: string, projet: string, ref: string | null): Promise<void>; // null : tous les biens écartés
+  analyses(user: string, projet: string): Promise<Analyse[]>; // les plus récentes d'abord
+  garderAnalyse(user: string, projet: string, a: Omit<Analyse, "date">, max: number): Promise<void>; // au-delà de max, les plus anciennes partent
 }
 
 export async function traiter(req: Request, s: Services): Promise<Response> {
@@ -60,6 +64,13 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       const id = d.projet as string;
       if (d.action === "suivre") return await suivre(id);
       if (d.action === "favoris") return await favoris(id, p);
+      if (d.action === "analyses") return rep(200, { analyses: await s.analyses(user.id, id) });
+      if (d.action === "analyse") { // chiffres calculés par le moteur dans le navigateur : réduits à la liste connue, sans texte d'annonce
+        const L = typeof d.bien === "string" && REF.test(d.bien) ? lireBiens([d]) : null;
+        if (!L) return err(400, "demande", "Analyse illisible.");
+        await s.garderAnalyse(user.id, id, { ref: d.bien as string, type: L[0].type, ville: L[0].ville, chiffres: L[0].chiffres }, ANALYSES_MAX);
+        return rep(200, { ok: true });
+      }
       if (d.action !== undefined) return err(400, "demande", "Demande inconnue.");
       const b = bilan(p.parcours, p.criteres), noms = (L: string[]) => L.map((k) => nomDe(k, p.parcours).toLowerCase()).join(", ");
       if (b.sansAnnonce) return err(422, "parcours", b.sansAnnonce);

@@ -166,3 +166,14 @@ Deno.test("vente : annonces comparables et prix demandés, seulement s'il y en a
   assert.equal(vus[0].get("min_surface"), "48"); assert.equal(vus[0].get("max_surface"), "72"); assert.equal(vus[0].has("max_price"), false); assert.deepEqual(d.repere, { annonces: 5, bas: 3200, milieu: 3400, haut: 3600, surface: 60 }); assert.equal(d.biens.at(-1).avis.groupe, "partiel");
   assert.equal(repere(d.biens.slice(0, 4), 60), null); assert.equal((await banc(PROJET, [L()]).go({ projet: "p1" })).d.repere, null);
 });
+
+Deno.test("analyses récentes : chiffres connus seulement, une par bien, les 20 dernières, rien d'un autre projet", async () => {
+  const { go } = banc(PROJET, []), a = (x: object) => go({ projet: "p1", action: "analyse", bien: U(1), type: "maison", ville: "Reims", chiffres: { prix: 200000, cashflow: -120.456, secret: 1 }, ...x });
+  assert.deepEqual((await a({ description: "texte de l'annonce" })).statut, 200);
+  const lire = async () => (await go({ projet: "p1", action: "analyses" })).d.analyses;
+  const { date, ...une } = (await lire())[0]; assert.ok(date); assert.deepEqual(une, { ref: U(1), type: "maison", ville: "Reims", chiffres: { prix: 200000, cashflow: -120.46 } });
+  for (const x of [{ bien: "x" }, { chiffres: null }, { chiffres: { prix: 0 } }]) assert.deepEqual((await a(x)).statut, 400);
+  assert.deepEqual((await a({ projet: "autre" })).statut, 404);
+  for (let i = 1; i <= 25; i++) await a({ bien: U(i) });
+  const L = await lire(); assert.deepEqual([L.length, L[0].ref], [20, U(25)]);
+});
