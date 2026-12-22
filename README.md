@@ -33,7 +33,7 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 
 ## Assistant immobilier (en test)
 
-`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Deux parcours pour l'instant : investissement locatif et résidence principale. L'assistant ne cherche pas d'annonces et ne calcule rien. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Deux parcours pour l'instant : investissement locatif et résidence principale. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 `node tests/moteur.test.js` vérifie que le moteur de calcul donne toujours les mêmes résultats sur 21 cas enregistrés.
 

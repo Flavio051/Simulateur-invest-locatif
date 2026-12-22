@@ -138,7 +138,7 @@ async function analyser() {
 }
 /* ---------- Trouver un investissement (phase de test, comptes autorisés côté serveur) ---------- */
 const TROUVER = ecrans.recherche.titre;
-let rech = null, fiche = null;
+let rech = null, fiche = null, ficheNeuf;
 const erreurLieu = t => Object.assign(new Error(t), { dite: true });
 async function serveur(fonction, corps) {
   const s = await session(); if (!s) { connexion(TROUVER); throw erreurLieu("Connecte-toi pour continuer."); }
@@ -198,15 +198,16 @@ async function chercherBiens(suite) {
   } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Vérifie ton réseau et réessaie.", true); }
   finally { occupe = false; b.disabled = false; }
 }
-async function voirBien(i) {
-  if (occupe) return; occupe = true; dire("Lecture de l'annonce…");
+/* o : { retour, simuler, note } quand la fiche est ouverte depuis l'assistant, qui revient à sa propre liste */
+async function voirBien(id, o) {
+  if (occupe) return; occupe = true; o = o || {}; dire("Lecture de l'annonce…");
   const n = ouverture;
   try {
-    const { bien: b } = await serveur("trouver-biens", { id: rech.biens[i].id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b;
+    const { bien: b } = await serveur("trouver-biens", { id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b; ficheNeuf = o.retour ? o.neuf : rech && rech.q.neuf;
     B.openModal(B.mHead(b.titre) + (b.photos[0] ? `<img src="${esc(b.photos[0])}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:280px;object-fit:cover;border-radius:12px">` : "") + `<p><b>${B.eur(b.prix)}</b> · ${esc(b.ville)}${b.surface ? ` · ${B.nf(1).format(b.surface)} m²` : ""} ${B.dpeBadge(b.dpe)}</p>${b.retire ? `<p class="msg err">Ce bien n'est plus en vente.</p>` : ""}
       <div class="tr-d">${esc(b.description || "Pas de description.")}</div>
-      <div class="ctas"><button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button>${conf.importActif === false ? "" : `<button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button>`}<button type="button" class="btn" data-tr-ouvrir>Retour aux résultats</button></div>
-      <p class="note">Annonce d'origine : ${b.liens.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(", ") || "lien non fourni"}. « Simuler » n'utilise pas d'analyse IA : tu vérifies les chiffres, puis le simulateur calcule.</p>`, { large: true });
+      ${o.avis || ""}<div class="ctas">${o.simuler === false ? "" : `<button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button>`}${conf.importActif === false || o.retour ? "" : `<button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button>`}<button type="button" class="btn" ${o.retour || "data-tr-ouvrir"}>Retour aux résultats</button></div>
+      <p class="note">Annonce d'origine : ${b.liens.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(", ") || "lien non fourni"}.${o.simuler === false ? "" : ` « Simuler » n'utilise pas d'analyse IA : ${o.retour ? "vous vérifiez" : "tu vérifies"} les chiffres, puis le simulateur calcule.`}</p>`, { large: true });
   } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Réessaie.", true); }
   finally { occupe = false; }
 }
@@ -216,8 +217,8 @@ document.addEventListener("click", async e => {
   if (c("[data-ia-ouvrir]")) ouvrir();
   else if (c("[data-tr-ouvrir]")) avecCompte("recherche");
   else if (c("[data-tr-suite]")) chercherBiens(true);
-  else if (c("[data-tr-voir]")) voirBien(+c("[data-tr-voir]").dataset.trVoir);
-  else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe, rech && rech.q.neuf));
+  else if (c("[data-tr-voir]")) voirBien(rech.biens[+c("[data-tr-voir]").dataset.trVoir].id);
+  else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe, ficheNeuf));
   else if (c("[data-tr-ia]")) { garder((fiche.liens[0] ? fiche.liens[0].url + "\n" : "") + fiche.texte); ouvrir(); }
   else if (c("[data-ia-go]")) analyser();
   else if (c("[data-ia-oter]")) { fichiers.splice(+c("[data-ia-oter]").dataset.iaOter, 1); listeFichiers(); }
@@ -245,5 +246,5 @@ if (/[#&](access_token|error_description)=/.test(location.hash)) {
     const defaut = conf.importActif !== false ? "import" : conf.catalogueActif ? "recherche" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
   }).catch(() => {});
 }
-racine.BilanCompte = { charger, session, avecCompte, ecrans };
+racine.BilanCompte = { charger, session, avecCompte, ecrans, voirBien };
 })(typeof window === "undefined" ? {} : window);

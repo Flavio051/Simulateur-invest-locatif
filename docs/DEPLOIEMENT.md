@@ -98,10 +98,21 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
 - Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
 
+### Biens recommandés
+
+- La fonction `trouver-biens` reçoit le numéro du projet, relit ses critères dans la base et interroge Regroupe Immo. Aucune table en plus, et rien n'est enregistré. Il faut redéployer `trouver-biens` (et `assistant`, dont les consignes citent le bouton) avant le site.
+- `_shared/lieux.ts` traduit les lieux écrits librement avec le service public geo.api.gouv.fr. Un nom inconnu est signalé, jamais remplacé par un nom proche.
+- `_shared/recherche.ts` choisit les filtres : un critère indispensable filtre à sa valeur, un important à 10 % ou une pièce près, un souhaité compte seulement dans la note. Une autre source d'annonces se branche avec le type `Source`.
+- `_shared/note.ts` calcule la note : indispensable 3 points, important 2, souhaité 1 ; presque respecté (10 % ou une pièce près) compte pour moitié ; inconnu n'est pas compté ; « à éviter absolument » écarte le bien si l'annonce le prouve. Un critère déduit par l'IA attend sa confirmation.
+- « Correspondent » demande que le lieu, le budget, le type et tous les critères indispensables soient connus et respectés. Trajet, stationnement, proximité et rendement ne se vérifient pas encore : l'écran le dit.
+- Élargir demande un clic, ne change pas le projet, et les notes suivent toujours les critères de départ.
+- Une recherche lit au plus 20 annonces, même avec plusieurs lieux. Revenir sur l'écran ne relance rien.
+
 ### Tests
 
 ```sh
 (cd supabase/functions/assistant && deno test --allow-env)
+(cd supabase/functions/trouver-biens && deno test --allow-env)
 node tests/moteur.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase

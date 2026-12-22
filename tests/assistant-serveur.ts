@@ -1,13 +1,32 @@
 // Le vrai déroulé du serveur, avec une base en mémoire et une IA remplacée par des réponses écrites d'avance. Lancé par assistant.navigateur.js.
 import { traiter } from "../supabase/functions/assistant/traiter.ts";
+import { traiter as trouver } from "../supabase/functions/trouver-biens/traiter.ts";
 import { memoire } from "./assistant-memoire.ts";
+
+// Annonces inventées pour les tests seulement : le vrai fournisseur n'est jamais appelé
+const PHOTO = (c: string) => `https://photos.test/${c}.svg`, il = (j: number) => new Date(Date.now() - j * 864e5).toISOString();
+const annonce = (n: number, x: Record<string, unknown>) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, property_type: "maison", surface: 96, rooms: 5, bedrooms: 3, construction_year: 1975, dpe_letter: "D", works_needed: "none", outdoor_space: "jardin", commune: { code: "51454", name: "Reims" }, photos: [PHOTO("a" + n)], sources: [{ name: "Exemple" }], on_sale_since: il(n * 3), position: { lon: 4.03, lat: 49.25, precision: "point" }, ...x });
+const ANNONCES = [
+  annonce(1, { title: "Maison d'essai avec jardin", price: 239000, price_per_sqm: 2490, price_drop: { pct: 4.2, days_ago: 6 } }),
+  annonce(2, { title: "Maison d'essai <b>sans chambres précisées</b>", price: 210000, price_per_sqm: 2188, bedrooms: null, dpe_letter: null, works_needed: null, photos: [] }),
+  annonce(3, { title: "Maison d'essai à rénover", price: 180000, price_per_sqm: 1875, bedrooms: 2, dpe_letter: "F", works_needed: "heavy" }),
+  annonce(4, { title: "Maison d'essai plus chère", price: 262500, price_per_sqm: 2600, outdoor_space: "terrasse", dpe_letter: "B" }),
+];
+const fournisseur = (async (u: string) => {
+  const q = new URL(u).searchParams, id = u.match(/listings\/([0-9a-f-]+)$/)?.[1];
+  if (u.startsWith("https://geo.")) return Response.json([["Reims", "51454"], ["Tinqueux", "51573"]].filter(([n]) => n.toLowerCase() === q.get("nom")).map(([nom, code]) => ({ nom, code, codeDepartement: "51", centre: { coordinates: [4.03, 49.25] } })));
+  if (id) return Response.json({ ...ANNONCES.find((a) => a.id === id), description: "Description inventée pour les tests.", urls: [{ url: "https://exemple.test/annonce", source: { name: "Exemple" } }] });
+  await new Promise((ok) => setTimeout(ok, 300));
+  const L = ANNONCES.filter((a) => (a as unknown as { price: number }).price <= +q.get("max_price")!);
+  return Response.json({ data: L, total: L.length, next_cursor: null });
+}) as unknown as typeof fetch;
 
 const p = (champ: string, valeur: string | null, citation = "", importance = "important") => ({ champ, valeur, citation, importance });
 const SCRIPT: Array<[RegExp, unknown]> = [
   [/y habiter/, { parcours: "residence", reponse: "Très bien. Dans quel secteur cherchez-vous ?", choix: [], changements: [p("objectif", "Acheter pour y habiter", "acheter pour y habiter")] }],
   [/Reims/, { parcours: null, reponse: "C'est noté. Combien de chambres vous faut-il : 3 vous conviendrait ?", choix: ["Oui, 3 chambres", "2 chambres", "4 chambres"],
     changements: [p("zones", "Reims, Tinqueux", "à Reims ou Tinqueux", "indispensable"), p("budget_max", "250000", "250 k€ maximum", "indispensable"), p("type_bien", "Maison", "une maison", "indispensable"), p("foyer", "2 adultes et 2 enfants", "nous sommes quatre")] }],
-  [/3 chambres/, { parcours: null, reponse: "Parfait, l'essentiel est là. Un <b>jardin</b> est-il important pour vous ?", choix: ["Indispensable", "Si possible", "Non"], changements: [p("chambres_min", "3", "3 chambres"), p("pieces_min", "4")] }],
+  [/3 chambres/, { parcours: null, reponse: "Parfait, l'essentiel est là. Un <b>jardin</b> est-il important pour vous ?", choix: ["Indispensable", "Si possible", "Non"], changements: [p("chambres_min", "3", "3 chambres", "indispensable"), p("pieces_min", "4")] }],
   [/finalement/, { parcours: null, reponse: "Entendu.", choix: [], changements: [p("type_bien", "Appartement", "un duplex")] }],
 ];
 const mondes = new Map<string, ReturnType<typeof memoire>>();
@@ -15,8 +34,10 @@ Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) =>
   const u = new URL(req.url), cle = u.searchParams.get("monde") || "", mode = u.searchParams.get("mode");
   if (!mondes.has(cle)) mondes.set(cle, memoire());
   const s = { ...mondes.get(cle)! };
+  const compte = { id: "a", email: mode === "refuse" ? "inconnu@exemple.fr" : "a@exemple.fr" };
   s.origines = [req.headers.get("origin") || ""];
-  s.utilisateur = () => Promise.resolve({ id: "a", email: mode === "refuse" ? "inconnu@exemple.fr" : "a@exemple.fr" });
+  s.utilisateur = () => Promise.resolve(compte);
+  if (u.pathname === "/trouver-biens") return trouver(req, { origines: s.origines, testeurs: s.testeurs, utilisateur: s.utilisateur, cle: mode === "sans-cle" ? "" : "essai", appel: fournisseur, projet: async (x, id) => (await s.projets(x)).find((p) => p.id === id) ?? null });
   if (mode === "quota") s.reserver = () => Promise.resolve({ ok: false, motif: "quota" });
   if (mode !== "sans-ia") {
     s.converser = async (e) => {
