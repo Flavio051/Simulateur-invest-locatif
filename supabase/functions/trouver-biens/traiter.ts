@@ -3,12 +3,14 @@ import { type Entree, estTesteur, passer } from "../_shared/porte.ts";
 import { type Droits, pluriel } from "../_shared/formule.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { chercher, ErreurCatalogue, type Fiche, lireFiche, parametres } from "../_shared/catalogue.ts";
-import { bilan, CHAMPS, type Criteres, type Parcours } from "../_shared/projet.ts";
+import { bilan, type Criteres, essentiels, nomDe, type Parcours } from "../_shared/projet.ts";
+import { type BienEtudie, lireBiens } from "../_shared/etude.ts";
 import { noter } from "../_shared/note.ts";
 import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
 
 export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null }
-export const ECARTES_MAX = 500;
+export interface Analyse { ref: string; type: string; ville: string; chiffres: BienEtudie["chiffres"]; date: string }
+export const ECARTES_MAX = 500, ANALYSES_MAX = 20;
 const REF = /^[0-9a-f-]{36}$/i;
 const sansContact = (f: Fiche) => ({ ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) });
 
@@ -19,6 +21,8 @@ export interface Services extends Entree { testeurs: string[]; cle: string; appe
   suivis(user: string, projet: string): Promise<Suivi[]>;
   suivre(user: string, projet: string, s: Suivi): Promise<void>;
   oublier(user: string, projet: string, ref: string | null): Promise<void>; // null : tous les biens écartés
+  analyses(user: string, projet: string): Promise<Analyse[]>; // les plus récentes d'abord
+  garderAnalyse(user: string, projet: string, a: Omit<Analyse, "date">, max: number): Promise<void>; // au-delà de max, les plus anciennes partent
 }
 
 export async function traiter(req: Request, s: Services): Promise<Response> {
@@ -51,7 +55,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     const L = (await s.suivis(user.id, projet)).filter((x) => x.statut === "favori"), fiches: Array<Fiche | null> = [];
     for (let i = 0; i < L.length; i += 4) fiches.push(...await Promise.all(L.slice(i, i + 4).map((x) => lireFiche(x.ref, s.cle, s.appel))));
     let attente = null; // projet redevenu incomplet : les favoris restent visibles, sans note
-    if (L.length && p.parcours && p.parcours !== "autre" && bilan(p.parcours, p.criteres).pret) try { attente = (await attenteDe(p.parcours, p.criteres, s.appel)).attente; } catch (e) { if (!(e instanceof ErreurCatalogue)) throw e; }
+    if (L.length && p.parcours && bilan(p.parcours, p.criteres).pret) try { attente = (await attenteDe(p.parcours, p.criteres, s.appel)).attente; } catch (e) { if (!(e instanceof ErreurCatalogue)) throw e; }
     return rep(200, { favoris: L.map((x, i) => { const f = fiches[i]; return { ...x, bien: f && { ...sansContact(f), avis: attente && noter(f, attente) } }; }) });
   }
   try {
@@ -66,10 +70,17 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       const id = d.projet as string;
       if (d.action === "suivre") return await suivre(id);
       if (d.action === "favoris") return await favoris(id, p);
+      if (d.action === "analyses") return rep(200, { analyses: await s.analyses(user.id, id) });
+      if (d.action === "analyse") { // chiffres calculés par le moteur dans le navigateur : réduits à la liste connue, sans texte d'annonce
+        const L = typeof d.bien === "string" && REF.test(d.bien) ? lireBiens([d]) : null;
+        if (!L) return err(400, "demande", "Analyse illisible.");
+        await s.garderAnalyse(user.id, id, { ref: d.bien as string, type: L[0].type, ville: L[0].ville, chiffres: L[0].chiffres }, ANALYSES_MAX);
+        return rep(200, { ok: true });
+      }
       if (d.action !== undefined) return err(400, "demande", "Demande inconnue.");
-      if (p.parcours === "autre") return err(422, "parcours", "La recherche est prête pour l'investissement locatif et la résidence principale. Les autres projets viendront ensuite.");
-      const b = bilan(p.parcours, p.criteres);
-      if (!p.parcours || !b.pret) return err(422, "incomplet", b.manque.length ? `Il manque : ${b.manque.map((k) => CHAMPS[k].nom.toLowerCase()).join(", ")}.` : p.parcours ? "Confirmez d'abord le lieu, le budget et le type de bien." : "Choisissez d'abord le type de projet.");
+      const b = bilan(p.parcours, p.criteres), noms = (L: string[]) => L.map((k) => nomDe(k, p.parcours).toLowerCase()).join(", ");
+      if (b.sansAnnonce) return err(422, "parcours", b.sansAnnonce);
+      if (!p.parcours || !b.pret) return err(422, "incomplet", b.manque.length ? `Il manque : ${noms(b.manque)}.` : p.parcours ? `Confirmez d'abord : ${noms(essentiels(p.parcours, p.criteres).filter((k) => b.aConfirmer.includes(k)))}.` : "Choisissez d'abord le type de projet.");
       const source: Source = (f) => { const { limite, suite, ...r } = f; return chercher(parametres({ ...r, limite, suite })!, null, s.cle, s.appel); };
       const elargir = ELARGIR.filter((x: Elargi) => Array.isArray(d.elargir) && d.elargir.includes(x));
       const suites = Array.isArray(d.suite) ? d.suite.slice(0, 4).map((x: unknown) => typeof x === "string" && x ? x : null) : null;

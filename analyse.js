@@ -4,9 +4,50 @@
 "use strict";
 const ETAT = { none: "bon", light: "rafraichir", moderate: "renover", heavy: "lourd" }, r0 = v => Math.round(v), pc = v => Math.round(v * 1000) / 10;
 const fr = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }), eur = v => fr(Math.round(v)) + " €";
+const LOGEMENTS = ["appartement", "maison", "immeuble"], genre = f => f.categorie || f.type;
+const sur = (p, k) => { const x = p.criteres[k]; return x && x.origine !== "deduit" ? x.valeur : null; }; // une déduction de l'IA attend sa confirmation
+/* Projets où le bien est loué : seuls ceux-là ont un loyer, un cash-flow et un rendement */
+const loue = p => p.parcours === "locatif" || (p.parcours === "patrimoine" && sur(p, "strategie") !== "occuper");
+/* Le moteur est fait pour des logements : ailleurs, aucun coût ni rendement n'est calculé */
+const calculable = (f, p) => LOGEMENTS.includes(genre(f)) && !["vente", "terrain", "pro"].includes(p.parcours);
+const URBA = ["Consulter le plan local d'urbanisme", "https://www.geoportail-urbanisme.gouv.fr"], RISQUES = ["Consulter les risques à l'adresse", "https://www.georisques.gouv.fr"], VENTES = ["Voir les prix des ventes passées autour", "https://explore.data.gouv.fr/immobilier"], CADASTRE = ["Consulter le cadastre", "https://www.cadastre.gouv.fr"];
+/* Ce qu'il faut vérifier et demander, selon le bien et le projet. Liste fixe, écrite à l'avance : rien n'est déduit de l'annonce. */
+function verifications(f, projet) {
+  const g = genre(f), p = projet.parcours, act = (sur(projet, "activite") || "") + " " + (sur(projet, "type_bien") || ""), V = [], D = [], L = [];
+  if (g === "terrain") {
+    V.push("Constructibilité et règles de la zone (hauteur, emprise au sol, recul), auprès de la mairie", "Servitudes, droit de passage et accès à la voie publique", "Eau, électricité, assainissement et télécom : présents, ou coût du raccordement", "Risques naturels, nature du sol et bornage");
+    if (sur(projet, "projet_terrain") === "division") V.push("Possibilité de diviser : autorisation d'urbanisme et taille des lots");
+    D.push("Certificat d'urbanisme opérationnel, qui dit si votre projet est réalisable", "État des risques", "Étude de sol, à fournir par le vendeur d'un terrain constructible en zone argileuse", "Plan de bornage et titre de propriété"); L.push(URBA, RISQUES, CADASTRE, VENTES);
+  } else if (LOGEMENTS.includes(g)) {
+    V.push("Prix des ventes récentes de biens semblables", "Toiture, façade, humidité, fenêtres, chauffage et électricité, pendant la visite");
+    if (g !== "maison") V.push("Travaux votés ou prévus dans l'immeuble, et impayés de la copropriété");
+    if (loue(projet)) V.push("Loyers réels des biens semblables du quartier", "Règles locales de location : encadrement, permis de louer, meublé de tourisme");
+    if (g === "immeuble") V.push("Baux en cours, loyers payés et compteurs de chaque lot");
+    if (p === "secondaire") V.push("Taxe d'habitation, due sur une résidence secondaire et parfois majorée par la commune", "Entretien, chauffage et sécurité pendant vos absences");
+    if (p === "residence") V.push("Trajets réels aux heures de pointe, bruit et vis-à-vis à plusieurs moments de la journée");
+    D.push("Dossier de diagnostics : DPE, électricité, gaz, amiante, plomb, termites et risques selon le bien", "Dernier avis de taxe foncière", "Factures des travaux et garanties encore valables");
+    if (g === "maison") D.push("Audit énergétique si le DPE est E, F ou G", "Contrôle de l'assainissement s'il est individuel"); else D.push("Trois derniers procès-verbaux d'assemblée générale, charges et règlement de copropriété");
+    L.push(VENTES, RISQUES, URBA);
+  } else if (g === "parking") { V.push("Dimensions, accès et sécurité", "Charges de copropriété, taxe foncière et demande de location autour"); D.push("Règlement et charges de copropriété", "Dernier avis de taxe foncière"); L.push(VENTES); }
+  else {
+    V.push("Activité autorisée par le règlement de copropriété, le bail et le plan local d'urbanisme", "Accessibilité et sécurité incendie si vous recevez du public", "Charges, taxe foncière et travaux à votre charge", "TVA et frais d'achat, avec le notaire ou votre comptable");
+    if (/restaurant|bar\b|caf[ée]|cuisine|traiteur|boulang/i.test(act)) V.push("Conduit d'extraction des fumées, possible et autorisé par la copropriété", "Licence, terrasse et horaires, auprès de la mairie");
+    if (g === "local_activite" || /entrep[ôo]t|atelier|industri|logisti/i.test(act)) V.push("Hauteur utile, résistance du sol, quai et accès des camions", "Règles environnementales de votre activité (installations classées)");
+    if (g === "bureau") V.push("Fibre, climatisation, cloisonnement et transports en commun");
+    if (g === "local_commercial" || g === "fonds_de_commerce") V.push("Passage devant le local à plusieurs heures, et commerces voisins");
+    D.push(g === "fonds_de_commerce" ? "Bail commercial, trois derniers bilans, liste du matériel et contrats de travail" : "Bail en cours s'il est occupé, et règlement de copropriété", "DPE, diagnostic amiante et état des risques", "Dernier avis de taxe foncière et trois ans de charges"); L.push(URBA, RISQUES, VENTES);
+  }
+  if (p === "vente") return { titre: "Pour préparer votre vente", points: ["Comparer votre bien aux ventes passées, et pas seulement aux annonces", "Réunir les diagnostics avant de publier l'annonce"], documents: D, liens: L };
+  return { titre: "À vérifier avant de vous engager", points: V, documents: D, liens: L };
+}
 /* M : moteur ; f : fiche du catalogue ; champs : lecture de l'annonce (depuisFiche) ; projet : { parcours, criteres } ; loyer : saisi par la personne, ou null */
 function analyser(M, f, lue, projet, loyer) {
-  const locatif = projet.parcours === "locatif", crit = k => { const x = projet.criteres[k]; return x && x.origine !== "deduit" ? x.valeur : null; }; // une déduction de l'IA attend sa confirmation
+  const locatif = loue(projet), crit = k => sur(projet, k), g = genre(f);
+  if (!calculable(f, projet)) {
+    const C = { prix: f.prix, prix_m2: g === "terrain" ? (f.terrain ? Math.round(f.prix / f.terrain * 100) / 100 : undefined) : f.surface ? r0(f.prix / f.surface) : undefined, surface: g !== "terrain" && f.surface || undefined, terrain: g === "terrain" && f.terrain || undefined, note: f.avis && f.avis.note !== null ? f.avis.note : undefined };
+    for (const k in C) if (C[k] === undefined) delete C[k];
+    return { chiffres: C, hypotheses: projet.parcours === "vente" ? ["Prix demandé dans l'annonce : le prix de vente réel peut être différent"] : ["Prix de l'annonce seulement : frais de notaire, travaux, raccordements et fiscalité ne sont pas calculés pour ce type de bien"], alertes: [], bloque: "", sansCalcul: true };
+  }
   const s = Object.assign(JSON.parse(JSON.stringify(M.NOUVELLE_SIM)), JSON.parse(JSON.stringify(lue.depart || {}))), c = {}, H = [], A = [];
   for (const k in lue.champs) c[k] = lue.champs[k].v;
   M.poserChamps(s, c);
@@ -43,9 +84,10 @@ function analyser(M, f, lue, projet, loyer) {
       if (veutC !== null) A.push(C.cashflow >= veutC ? `Reste mensuel de ${eur(C.cashflow)}, au moins les ${eur(veutC)} voulus` : `Reste mensuel de ${eur(C.cashflow)}, sous les ${eur(veutC)} voulus`);
     }
     const dpe = r.warnings.find(w => w.k === "dpe"), enc = r.warnings.find(w => w.k === "encadrement"); for (const w of [dpe, enc]) if (w) A.push(w.txt.replace("Prévois", "Prévoyez"));
+    if (projet.parcours === "patrimoine") A.push("Aucune plus-value n'est comptée : la valeur future d'un bien ne peut pas être garantie");
   } else H.push("Taxe foncière, charges et assurance habitation non comprises");
   for (const k in C) if (C[k] === undefined) delete C[k];
   return { chiffres: C, hypotheses: H, alertes: A, bloque: "" };
 }
-if (typeof module === "object" && module.exports) module.exports = { analyser }; else racine.BilanAnalyse = { analyser };
+if (typeof module === "object" && module.exports) module.exports = { analyser, verifications, loue, calculable }; else racine.BilanAnalyse = { analyser, verifications, loue, calculable };
 })(typeof window === "undefined" ? {} : window);

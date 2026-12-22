@@ -23,4 +23,11 @@ assert.match(va({ travaux: null }).hypotheses.join("|"), /n'est pas précisé/);
 assert.match(va({ dpe: "G" }).alertes.join("|"), /interdit à la location/); assert.match(va({}, { rendement_min: c(20) }, 700).alertes.join("|"), /sous les 20 % voulus/);
 assert.ok(va({ surface: null, texte: "T2 centre", description: "" }).bloque, "sans surface, pas d'analyse");
 a = va({}, {}, 700, "residence"); assert.ok(a.chiffres.mensualite > 0); for (const k of ["loyer", "cashflow", "loyer_equilibre", "mobilier", "rendement_brut"]) assert.strictEqual(a.chiffres[k], undefined, "résidence : " + k);
+// Autres projets : le moteur ne sert qu'aux logements, et rien n'est affirmé sur un terrain
+const { verifications, loue } = require(path.join(R, "analyse.js"));
+a = va({}, { strategie: c("louer") }, 700, "patrimoine"); assert.deepStrictEqual(a.chiffres, va({}, {}, 700).chiffres); assert.match(a.alertes.join(), /plus-value/); assert.ok(!loue({ parcours: "patrimoine", criteres: { strategie: c("occuper") } }));
+a = va({ type: "terrain", categorie: "terrain", surface: null, terrain: 500, prix: 60000 }, {}, null, "terrain"); assert.deepStrictEqual(a.chiffres, { prix: 60000, prix_m2: 120, terrain: 500 }); assert.ok(a.sansCalcul && !a.bloque);
+a = va({ categorie: "bureau", type: "bureau" }, {}, 700, "patrimoine"); assert.ok(a.sansCalcul); assert.strictEqual(a.chiffres.cashflow, undefined);
+const ve = (categorie, parcours, criteres = {}) => { const v = verifications({ categorie, type: categorie }, { parcours, criteres }); assert.ok(v.points.length && v.documents.length && v.points.length + v.documents.length <= 15 && v.liens.every(l => /^https:\/\//.test(l[1])), categorie); return v.points.concat(v.documents).join("|"); };
+assert.match(ve("terrain", "terrain"), /Certificat d'urbanisme/); assert.match(ve("local_commercial", "pro", { activite: c("Restaurant italien") }), /extraction/); assert.doesNotMatch(ve("bureau", "pro"), /extraction|quai/); assert.match(ve("local_activite", "pro"), /quai/); assert.match(ve("appartement", "secondaire"), /Taxe d'habitation/); ve("parking", "patrimoine"); ve("fonds_de_commerce", "pro"); ve("immeuble", "locatif"); assert.match(ve("maison", "vente"), /diagnostics/);
 console.log("ok  analyse");

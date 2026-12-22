@@ -110,10 +110,25 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
 - L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
 - Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Jamais les simulations ni les profils emprunteurs.
-- Terrain, local professionnel et autres projets : l'assistant note le lieu, le budget, le type de bien et la surface, et dit que ce parcours n'est pas prêt. Ni questions propres, ni recherche de biens.
 - La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
 - Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
+
+### Types de projet
+
+- `_shared/projet.ts` décrit chaque type : ses informations (`pour`, `sauf`), l'essentiel avant de chercher (`essentiels`) et les cas sans annonce (`sansAnnonce`). La table demande `supabase/migrations/20261222230000_parcours.sql`.
+- Regroupe Immo ne fournit que des ventes. Pour louer un local, l'assistant prépare le projet et dit clairement qu'aucune annonce de location n'est disponible.
+- Terrain : aucune annonce ne prouve qu'un terrain est constructible. Ce critère reste toujours « à faire confirmer par la mairie », même si le fournisseur le classe constructible.
+- Vente : `repere()` résume les prix demandés par les annonces proches (cinq au moins). Ce n'est pas une estimation du bien, et l'écran le dit. La mise en relation avec un professionnel n'existe pas.
+- Le moteur de calcul ne sert qu'aux logements. Terrain, bureau, local, fonds de commerce, parking et vente : prix et prix au m² seulement, avec une liste fixe de vérifications et de documents (`verifications` dans `analyse.js`), jamais écrite par l'IA.
+
+### Page « Votre projet immobilier »
+
+- `espace.js` affiche ; les données et les actions restent dans `assistant.js`, qui signale chaque changement par l'événement `bilan-assistant`. Le site rouvre la dernière page utilisée sur l'appareil.
+- Ouvrir la page ne lance jamais de recherche : elle utiliserait le quota d'annonces. Les favoris sont relus chez le fournisseur.
+- « Analyses récentes » demande `supabase/migrations/20261222231000_analyses.sql`. La table garde la référence du bien, son type, sa ville et les chiffres calculés, pour les 20 dernières analyses de chaque projet. Ni texte ni photo d'annonce.
+- Emplacement pour les alertes : `<section data-espace-alertes data-projet="…">`, vide donc masqué. À l'ouverture, et quand le projet ou le lieu change, la page envoie l'événement `bilan-espace` avec `{ projet, zone }`.
+- Ordre de mise en ligne : les deux migrations, puis `trouver-biens` et `assistant`, puis le site.
 
 ### Biens recommandés
 
@@ -131,7 +146,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - `biens_suivis` garde la référence du bien, la note personnelle et le loyer saisi. L'annonce est relue chez Regroupe Immo à chaque ouverture des favoris (20 par projet au plus) : une annonce déjà vue dans le mois n'est pas décomptée deux fois ([conditions](https://regroupe-immo.fr/conditions-api), article 7).
 - `analyse.js` prépare une simulation et appelle le moteur du simulateur, dans le navigateur. Il n'écrit aucun calcul financier. Mêmes réglages de départ que « Simuler ce bien », avec l'apport, le type de location et la gestion du projet s'ils sont confirmés.
 - Le loyer n'est jamais deviné : il vient de l'annonce ou de la personne. Sans loyer, seul le loyer d'équilibre est donné. Une résidence principale n'a ni loyer ni rendement.
-- « Classer par » change l'ordre dans chaque groupe, jamais la note. À note égale : moins de points faibles, puis prix au m². « Loyer nécessaire au m² » est le loyer d'équilibre du moteur, divisé par la surface.
+- « Classer par » change l'ordre dans chaque groupe, jamais la note. À note égale : moins de points faibles, puis prix au m². « Loyer pour se payer seul » est le loyer d'équilibre du moteur, affiché par mois ; le classement se fait sur ce loyer divisé par la surface.
 - `_shared/etude.ts` : l'IA reçoit ces chiffres et les écarts déjà calculés. Dans sa réponse, le serveur retire toute phrase qui cite un montant, un pourcentage ou une surface absents de ces données, et le dit. Une question à l'assistant est une seule demande à l'IA.
 - L'IA ne connaît ni les prix ni les loyers du quartier : elle ne peut pas dire si le prix est au niveau du marché.
 - Les conditions de Regroupe Immo (article 10) permettent qu'un assistant IA lise les données pour répondre à ses utilisateurs, si le fournisseur d'IA n'entraîne pas ses modèles avec. À revérifier avant l'ouverture au public et à chaque changement de fournisseur.
@@ -145,7 +160,7 @@ node tests/moteur.test.js
 node tests/analyse.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
-psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f tests/assistant.sql
+psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
 ```
 
 ## Alertes, prêtes et éteintes

@@ -33,7 +33,7 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 
 ## Assistant immobilier (en test)
 
-`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Deux parcours pour l'instant : investissement locatif et résidence principale. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Un bien se garde en favori, s'analyse avec le moteur du simulateur et se compare à un autre ; l'IA commente ces chiffres sans en ajouter. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Sept types de projet : investissement locatif, patrimoine, résidence principale, résidence secondaire, terrain, local professionnel et vente. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Un bien se garde en favori, s'analyse avec le moteur du simulateur et se compare à un autre ; l'IA commente ces chiffres sans en ajouter. `espace.js` réunit tout sur la page « Votre projet immobilier » : résumé, biens recommandés, favoris et analyses récentes. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 `node tests/moteur.test.js` vérifie que le moteur de calcul donne toujours les mêmes résultats sur 21 cas enregistrés.
 

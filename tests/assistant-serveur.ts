@@ -14,18 +14,24 @@ const ANNONCES = [
   annonce(2, { title: "Maison d'essai <b>sans chambres précisées</b>", price: 210000, price_per_sqm: 2188, bedrooms: null, dpe_letter: null, works_needed: null, photos: [] }),
   annonce(3, { title: "Maison d'essai à rénover", price: 180000, price_per_sqm: 1875, bedrooms: 2, dpe_letter: "F", works_needed: "heavy" }),
   annonce(4, { title: "Maison d'essai plus chère", price: 262500, price_per_sqm: 2600, outdoor_space: "terrasse", dpe_letter: "B" }),
+  annonce(5, { title: "Terrain d'essai", property_type: "terrain", price: 78000, surface: null, surface_terrain: 640, rooms: null, bedrooms: null, construction_year: null, dpe_letter: null, works_needed: null, outdoor_space: null }),
+  annonce(6, { title: "Local d'activité d'essai", property_type: "local_activite", price: 190000, price_per_sqm: 950, surface: 200, rooms: null, bedrooms: null }),
 ];
 const fournisseur = (async (u: string) => {
   const q = new URL(u).searchParams, id = u.match(/listings\/([0-9a-f-]+)$/)?.[1];
   if (u.startsWith("https://geo.")) return Response.json([["Reims", "51454"], ["Tinqueux", "51573"]].filter(([n]) => n.toLowerCase() === q.get("nom")).map(([nom, code]) => ({ nom, code, codeDepartement: "51", centre: { coordinates: [4.03, 49.25] } })));
   if (id) return Response.json({ ...ANNONCES.find((a) => a.id === id), description: "Description inventée pour les tests.", urls: [{ url: "https://exemple.test/annonce", source: { name: "Exemple" } }] });
   await new Promise((ok) => setTimeout(ok, 300));
-  const L = ANNONCES.filter((a) => (a as unknown as { price: number }).price <= +q.get("max_price")!);
+  const L = (ANNONCES as unknown as Array<{ price: number; property_type: string }>).filter((a) => a.price <= +(q.get("max_price") ?? 1e9) && q.get("property_type")!.split(",").includes(a.property_type));
   return Response.json({ data: L, total: L.length, next_cursor: null });
 }) as unknown as typeof fetch;
 
 const p = (champ: string, valeur: string | null, citation = "", importance = "important") => ({ champ, valeur, citation, importance });
 const SCRIPT: Array<[RegExp, unknown]> = [
+  [/cherche un terrain/, { parcours: "terrain", reponse: "Très bien. Dans quel secteur, et pour quel projet ?", choix: ["Construire une maison"], changements: [] }],
+  [/640|Marne pour/, { parcours: null, reponse: "C'est noté.", choix: [], changements: [p("zones", "Reims", "à Reims", "indispensable"), p("budget_max", "90000", "90 000 €", "indispensable"), p("projet_terrain", "maison", "construire"), p("constructible", "oui", "construire", "indispensable")] }],
+  [/vendre un bien/, { parcours: "vente", reponse: "D'accord. Où se trouve-t-il ?", choix: [], changements: [] }],
+  [/maison de 96/, { parcours: null, reponse: "C'est noté. Dans quel état est-elle ?", choix: ["Bon état"], changements: [p("zones", "Reims", "à Reims", "indispensable"), p("type_bien", "Maison", "maison", "indispensable"), p("surface_bien", "96", "96 m²", "indispensable"), p("prix_souhaite", "240000", "240 000 €")] }],
   [/bonne affaire/, { parcours: null, reponse: "Le prix affiché de 239 000 € reste dans votre budget. Le quartier se vend à 3 100 € le m². Relevez les loyers voisins avant de décider.", choix: ["Que vérifier en visite ?"], changements: [] }],
   [/conseillez/, { parcours: null, reponse: "Le bien A demande moins de travaux. Comparez les loyers du quartier avant de choisir.", choix: [], changements: [] }],
   [/y habiter/, { parcours: "residence", reponse: "Très bien. Dans quel secteur cherchez-vous ?", choix: [], changements: [p("objectif", "Acheter pour y habiter", "acheter pour y habiter")] }],
