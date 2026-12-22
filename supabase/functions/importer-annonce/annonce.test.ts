@@ -1,7 +1,8 @@
 // deno test --allow-env supabase/functions/importer-annonce
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
-import { nombresDans, verifier } from "../_shared/annonce.ts";
+import { verifier } from "../_shared/annonce.ts";
+import { nombresDans } from "../_shared/nombres.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { lireLien } from "../_shared/catalogue.ts";
 import { extraire, Illisible, type Sortie } from "./modele.ts";

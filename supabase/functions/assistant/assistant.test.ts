@@ -45,7 +45,7 @@ Deno.test("retrait : seulement si la personne l'écrit", () => {
   assert.deepEqual(ctl([p("exterieur", null)], "Merci", avant).retirer, []);
 });
 Deno.test("champs d'un autre parcours et données abîmées : ignorés", () => {
-  assert.deepEqual(ctl([p("rendement_min", "7", "7 %"), null, 3, p("__proto__", "x", "7")], "7 %"), { poser: {}, retirer: [], refuser: [] });
+  assert.deepEqual(ctl([p("rendement_min", "7", "7 %"), null, 3, p("__proto__", "x", "7"), p("constructor", "x", "7")], "7 %"), { poser: {}, retirer: [], refuser: [] });
   assert.deepEqual(ctl("rien", "7 %"), { poser: {}, retirer: [], refuser: [] });
   assert.equal(ctl([p("redhibitoires", "Rez-de-chaussée", "pas de rez-de-chaussée")], "pas de rez-de-chaussée").poser.redhibitoires.importance, "redhibitoire");
 });

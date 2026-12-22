@@ -1,6 +1,6 @@
 // Le projet immobilier : ses critères, leur contrôle et ce qui manque. Aucune IA et aucun réseau ici.
 // L'IA propose des valeurs ; ce fichier décide si elles sont gardées, et si elles sont à confirmer.
-import { nombresDans } from "./annonce.ts";
+import { nombresDans } from "./nombres.ts";
 
 export const PARCOURS = { locatif: "Investissement locatif", residence: "Résidence principale", autre: "Autre projet" } as const;
 export type Parcours = keyof typeof PARCOURS;
@@ -55,11 +55,11 @@ export const CHAMPS: Record<string, Champ> = {
 export const TEXTE_MAX = 300;
 const ESSENTIELS = ["zones", "budget_max", "type_bien"];
 
-export const concerne = (cle: string, parcours: Parcours | null) => !!CHAMPS[cle] && (!CHAMPS[cle].pour || CHAMPS[cle].pour === parcours);
+export const concerne = (cle: string, parcours: Parcours | null) => Object.hasOwn(CHAMPS, cle) && (!CHAMPS[cle].pour || CHAMPS[cle].pour === parcours);
 
 /** Valeur propre d'un champ, ou null si elle ne convient pas. */
 export function valeurDe(cle: string, brut: unknown): string | number | null {
-  const c = CHAMPS[cle];
+  const c = Object.hasOwn(CHAMPS, cle) ? CHAMPS[cle] : null;
   if (!c || (typeof brut !== "string" && typeof brut !== "number")) return null;
   if (c.genre === "nombre") {
     const t = String(brut).replace(/[\s\u00a0\u202f€%]/g, "").replace(",", ".").replace("−", "-");
