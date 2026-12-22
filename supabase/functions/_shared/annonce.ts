@@ -7,8 +7,9 @@ export type Confiance = "haute" | "moyenne" | "faible";
 export type Origine = "texte" | "pdf" | "photo";
 export interface ChampBrut { cle: string; valeur: string; statut: string; confiance: string; origine: string; citation: string }
 export interface Champ { valeur: number | string | boolean; statut: Statut; confiance: Confiance; origine: Origine; citation: string; note?: string }
-export interface Observation { element: string; constat: string; travaux: string }
-export interface Resultat { champs: Record<string, Champ>; manquants: string[]; ecartes: string[]; observations: Observation[] }
+// photo : son rang dans l'envoi ; prudence : le sujet demande un professionnel, la photo ne suffit pas
+export interface Observation { element: string; constat: string; travaux: string; photo: number | null; prudence: boolean }
+export interface Resultat { champs: Record<string, Champ>; manquants: string[]; ecartes: string[]; observations: Observation[]; observationsRetirees: number }
 
 const NOMBRES: Record<string, [number, number]> = {
   prix: [1000, 50e6], prixAffiche: [1000, 50e6], agence: [0, 2e6], surface: [5, 5000], surfaceExterieure: [1, 1e6], pieces: [1, 50], chambres: [0, 40],
@@ -46,8 +47,8 @@ export const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["element", "constat", "travaux"],
-        properties: { element: { type: "string" }, constat: { type: "string" }, travaux: { type: "string", enum: ["aucun", "possible", "probable"] } },
+        required: ["element", "constat", "travaux", "photo"],
+        properties: { element: { type: "string" }, constat: { type: "string" }, travaux: { type: "string", enum: ["aucun", "possible", "probable"] }, photo: { type: "integer" } },
       },
     },
   },
@@ -78,7 +79,7 @@ Champs :
 - travaux : un montant de travaux écrit dans l'annonce ou le devis. Ne chiffre jamais des travaux toi-même.
 - etat : neuf, bon, rafraichir, renover ou lourd (rénovation complète). D'après le texte, ou d'après les photos si elles montrent clairement l'intérieur du logement.
 
-observations : seulement s'il y a des photos. Décris ce qui se voit (sols, murs, cuisine, salle de bains, fenêtres, façade) et si des travaux semblent aucun, possible ou probable. Une photo ne montre ni l'état de l'électricité, de la plomberie, de la toiture ou de la structure, ni l'humidité cachée, l'amiante ou le plomb : n'en conclus rien.`;
+observations : seulement s'il y a des photos, 12 au plus. photo : le numéro de la photo, en partant de 1 dans l'ordre reçu. Décris ce qui se voit (sols, murs, cuisine, salle de bains, fenêtres, façade) et si des travaux semblent aucun, possible ou probable. Une photo ne montre ni l'état de l'électricité, de la plomberie, de la toiture ou de la structure, ni l'humidité cachée, l'amiante ou le plomb : n'en conclus rien. N'écris pas de cause supposée (« trace sombre au plafond », jamais « infiltration »).`;
 
 const plat = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`´]/g, "'").replace(/[«»"“”]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -121,8 +122,25 @@ export function prouve(cle: string, valeur: string | boolean, citation: string):
   return ETATS[valeur as string]?.test(p) ? "oui" : "doute";
 }
 
+// Une photo ne peut jamais prouver ces défauts : la remarque est retirée, même si le modèle insiste
+const INVISIBLE = /\b(amiante|plomb|termites?|merules?|fondations?|infiltrations?|fuites?|vices?|(non )?conformes?|conformite|aux normes|hors normes?|mal isolee?s?|(bonne|mauvaise) isolation|(structure|charpente|toiture|electricite|plomberie|installation) (est |semble |parait )?(saine?|fragile|atteinte|endommagee|defectueuse|vetuste|dangereuse|en bon etat))\b/;
+// Ceux-ci peuvent se voir en partie : la remarque reste, sans certitude, et renvoie vers un professionnel
+const PRUDENCE = /\b(electri\w*|plomberie|canalisations?|toitures?|toit|charpente|structure|humidite|moisissures?|fissures?|chaudiere|chauffage|isolation)\b/;
+
+function lireObservations(brut: unknown, photos: number): { observations: Observation[]; retirees: number } {
+  const observations: Observation[] = []; let retirees = 0;
+  for (const o of (photos && Array.isArray(brut) ? brut : []) as Observation[]) {
+    if (!o || typeof o.element !== "string" || typeof o.constat !== "string" || !o.constat.trim() || observations.length >= 12) continue;
+    const t = plat(o.element + " : " + o.constat);
+    if (INVISIBLE.test(t)) { retirees++; continue; }
+    const prudence = PRUDENCE.test(t), travaux = ["aucun", "possible", "probable"].includes(o.travaux) ? o.travaux : "possible";
+    observations.push({ element: o.element.trim().slice(0, 60), constat: o.constat.trim().slice(0, 240), travaux: prudence ? "possible" : travaux, photo: Number.isInteger(o.photo) && o.photo! >= 1 && o.photo! <= photos ? o.photo : null, prudence });
+  }
+  return { observations, retirees };
+}
+
 // Le modèle propose, ce contrôle décide : une valeur sans preuve dans le contenu fourni est écartée.
-export function verifier(brut: unknown, texte: string, avec: { photos: boolean; pdf: boolean }): Resultat {
+export function verifier(brut: unknown, texte: string, avec: { photos: number; pdf: boolean }): Resultat {
   const b = (brut && typeof brut === "object" ? brut : {}) as { champs?: unknown; observations?: unknown };
   const source = plat(texte), champs: Record<string, Champ> = {}, ecartes: string[] = [];
   for (const c of (Array.isArray(b.champs) ? b.champs : []) as ChampBrut[]) {
@@ -154,6 +172,7 @@ export function verifier(brut: unknown, texte: string, avec: { photos: boolean; 
     } else if (origine === "pdf") {
       if (!avec.pdf || !citation) { refuse(); continue; }
       if (confiance === "haute") confiance = "moyenne"; // la citation d'un PDF n'est pas contrôlable ici
+      note = "Lu dans le PDF : compare avec le document.";
     } else if (origine === "texte") {
       if (plat(citation).length < 1 || !source.includes(plat(citation))) { refuse(); continue; }
     } else { refuse(); continue; }
@@ -187,9 +206,7 @@ export function verifier(brut: unknown, texte: string, avec: { photos: boolean; 
     prix.confiance = agence.confiance = "faible";
     prix.note = "Prix et honoraires ne retombent pas sur le prix affiché : vérifie.";
   }
-  const observations = !avec.photos ? [] : ((Array.isArray(b.observations) ? b.observations : []) as Observation[])
-    .filter((o) => o && typeof o.element === "string" && typeof o.constat === "string").slice(0, 12)
-    .map((o) => ({ element: o.element.slice(0, 60), constat: o.constat.slice(0, 240), travaux: ["aucun", "possible", "probable"].includes(o.travaux) ? o.travaux : "possible" }));
+  const { observations, retirees } = lireObservations(b.observations, avec.photos);
   const e = ecartes.filter((k) => !champs[k]);
-  return { champs, manquants: CLES.filter((k) => !champs[k]), ecartes: e, observations };
+  return { champs, manquants: CLES.filter((k) => !champs[k]), ecartes: e, observations, observationsRetirees: retirees };
 }

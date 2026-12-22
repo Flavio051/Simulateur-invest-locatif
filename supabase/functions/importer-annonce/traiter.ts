@@ -58,7 +58,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     }
     texte = sansCoordonnees(texte);
     const sortie = await s.extraire({ texte, photos, pdf });
-    const r = verifier(sortie.brut, texte, { photos: photos.length > 0, pdf: !!pdf });
+    const r = verifier(sortie.brut, texte, { photos: photos.length, pdf: !!pdf });
     await s.terminer(id, "ok", sortie);
     return rep(200, { ...r, annonce: annonce && { titre: annonce.titre, url: annonce.url, photos: annonce.photos, publieLe: annonce.publieLe, texte }, reste: res.reste });
   } catch (e) {
@@ -72,6 +72,8 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     await s.terminer(id, "echec", e instanceof Illisible ? e.conso : undefined).catch(() => {});
     if (e instanceof TropLong) return err(413, "taille", "Ce PDF est trop long : garde seulement les pages de l'annonce.");
     if (e instanceof Illisible) return err(502, "illisible", "L'IA n'a pas pu lire cette annonce. Cette analyse n'est pas décomptée.");
+    // Demande refusée alors que le texte seul passe : fichier abîmé, ou PDF protégé par un mot de passe
+    if ((pdf || photos.length) && e instanceof Error && /^gemini 400 /.test(e.message)) return err(422, "fichier", `L'IA n'a pas pu ouvrir ${pdf ? "ce PDF : il est peut-être protégé par un mot de passe" : "ces photos"}. ${pdf ? "Retire-le" : "Retire-les"} ou colle le texte de l'annonce. Cette analyse n'est pas décomptée.`);
     console.error("import", e instanceof Error ? e.name + " " + e.message.slice(0, 200) : "erreur"); // jamais le contenu de l'annonce
     return err(502, "service", "Le service d'analyse ne répond pas. Réessaie dans un instant : cette analyse n'est pas décomptée.");
   }

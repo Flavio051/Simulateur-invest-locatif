@@ -59,6 +59,17 @@ Deno.test("Gemini : pannes, refus et document trop long", async () => {
   await assert.rejects(google(ok({}, { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] })).ia().generer(D), Illisible);
   const l = google(Response.json({ totalTokens: 70000 })); await assert.rejects(l.ia().generer({ ...D, entreeMax: 60000 }), TropLong); assert.match(l.appels[0].url, /:countTokens$/); assert.equal(l.appels[0].corps.generateContentRequest.model, "models/gemini-3.8-flash"); assert.equal(l.appels.length, 1);
 });
+Deno.test("Gemini : un modèle lent n'est plus attendu, la première réponse gagne", async () => {
+  const appels: string[] = []; let coupe = false;
+  const ia = (lent: string) => gemini({ cle: "x", attente: 0, relais: 20, fetch: ((u: string, o: RequestInit) => {
+    const m = u.match(/models\/(.+):/)![1]; appels.push(m);
+    if (m !== lent) return new Promise((r) => setTimeout(() => r(ok({ m })), 40));
+    return new Promise((_, ko) => o.signal!.addEventListener("abort", () => { coupe = true; ko(new DOMException("", "AbortError")); }));
+  }) as unknown as typeof fetch });
+  assert.deepEqual((await ia(MODELES[0]).generer(D)).brut, { m: MODELES[1] }); assert.deepEqual(appels, MODELES); assert.ok(coupe, "l'appel lent est coupé");
+  appels.length = 0; const vite = google(ok({ a: 1 })); await vite.ia().generer(D); assert.equal(vite.appels.length, 1, "un modèle rapide répond seul");
+  await assert.rejects(google(ok({}, { candidates: [{ finishReason: "SAFETY" }] })).ia({ relais: 0 }).generer(D), Illisible);
+});
 Deno.test("choix du fournisseur : Gemini par défaut, jamais de repli vers un autre", () => {
   const ia = (o: Record<string, string>) => choisirIA((k) => o[k] || "", "MODELE_IA");
   assert.equal(ia({}), null);
