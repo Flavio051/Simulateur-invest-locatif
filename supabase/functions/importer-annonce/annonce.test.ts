@@ -27,6 +27,30 @@ Deno.test("charges par mois ramenées à l'an, avec la note", () => {
   const r = v([c("copro", "1320", "Charges : 110 € par mois")]);
   assert.equal(r.champs.copro.valeur, 1320); assert.match(r.champs.copro.note!, /mois × 12/);
 });
+Deno.test("passage réel mais qui ne donne pas la valeur : écartée", () => {
+  const r = v([c("dpe", "C", "DPE E"), c("ville", "Paris", "Nantes (44000)"), c("cp", "75001", "Nantes (44000)"), c("prixAffiche", "215400", "215 000 €"), c("typeBien", "maison", "Appartement 3 pièces"),
+    c("ascenseur", "oui", "Appartement 3 pièces"), c("etage", "0", "62 m²"), c("agence", "0", "7,5 % TTC à la charge de l'acquéreur"), c("chambres", "2", "3 pièces")]);
+  assert.deepEqual(r.champs, {}); assert.equal(r.ecartes.length, 9);
+});
+Deno.test("texte, lettres et mots : la bonne valeur passe", () => {
+  const t = "Studio à Saint-Étienne (42 000), rez-de-chaussée sans ascenseur, 12 rue de l'Église. Deux chambres. Classe énergie : D, classe climat : B. À rafraîchir. 199 k€";
+  const r = v([c("ville", "St Etienne", "à Saint-Étienne (42 000)"), c("cp", "42000", "Saint-Étienne (42 000)"), c("typeBien", "appartement", "Studio"), c("etage", "0", "rez-de-chaussée"), c("ascenseur", "non", "sans ascenseur"),
+    c("adresse", "12 rue de l'Église", "12 rue de l'Église"), c("chambres", "2", "Deux chambres"), c("dpe", "D", "Classe énergie : D, classe climat : B"), c("ges", "B", "Classe énergie : D, classe climat : B"), c("etat", "rafraichir", "À rafraîchir"), c("prixAffiche", "199000", "199 k€")], undefined, t);
+  assert.deepEqual(r.ecartes, []); assert.equal(Object.keys(r.champs).length, 11);
+  for (const [k, x] of Object.entries(r.champs)) assert.equal(x.confiance, "haute", k);
+  assert.deepEqual(v([c("dpe", "B", "Classe énergie : D, classe climat : B"), c("ascenseur", "oui", "sans ascenseur")], undefined, t).champs, {});
+});
+Deno.test("échelle A à G ou état interprété : à vérifier", () => {
+  const t = "DPE A B C D E F G. Cuisine des années 70.", r = v([c("dpe", "A", "DPE A B C D E F G"), c("etat", "renover", "Cuisine des années 70")], undefined, t);
+  assert.equal(r.champs.dpe.confiance, "faible"); assert.equal(r.champs.etat.confiance, "faible");
+});
+Deno.test("périodes : jamais supposées", () => {
+  const t = "Charges : 110 €. Copropriété : 95 € par mois. Loyer annuel 7 800 €. Soit 1 140 € par an, 95 € par mois.";
+  assert.deepEqual(v([c("copro", "1320", "Charges : 110 €"), c("tf", "95", "95 € par mois"), c("loyer", "7800", "Loyer annuel 7 800 €")], undefined, t).champs, {});
+  assert.equal(v([c("copro", "110", "Charges : 110 €")], undefined, t).champs.copro.confiance, "faible");
+  assert.equal(v([c("copro", "1140", "1 140 € par an, 95 € par mois")], undefined, t).champs.copro.confiance, "haute");
+  assert.equal(v([c("copro", "95", "1 140 € par an, 95 € par mois")], undefined, t).champs.copro.confiance, "faible");
+});
 Deno.test("prix hors honoraires calculé : estimé, jamais « extrait »", () => {
   const r = v([c("prixAffiche", "215000", "215 000 €"), c("prix", "200000", "7,5 % TTC à la charge de l'acquéreur"), c("agence", "15000", "7,5 % TTC à la charge de l'acquéreur")]);
   assert.equal(r.champs.prix.statut, "estime"); assert.equal(r.champs.prix.confiance, "moyenne");
@@ -77,7 +101,7 @@ Deno.test("requête envoyée à Claude", async () => {
   assert.equal(corps.output_config.format.type, "json_schema"); assert.equal(corps.fallbacks, "default"); assert.match(beta, /server-side-fallback-2026-07-01/);
   assert.equal(corps.thinking, undefined); assert.equal(corps.tool_choice, undefined);
   stop = "refusal";
-  await assert.rejects(extraire(client, "claude-opus-5-6", { texte: T, photos: [], pdf: null }), Illisible);
+  await assert.rejects(extraire(client, "claude-opus-5-6", { texte: T, photos: [], pdf: null }), (e) => e instanceof Illisible && e.conso.entree === 10 && e.conso.sortie === 5);
 });
 
 function banc(o: Partial<Services> = {}) {
@@ -85,7 +109,7 @@ function banc(o: Partial<Services> = {}) {
   const s: Services = {
     origines: ["https://site.test"], utilisateur: (t) => Promise.resolve(t === "bon" ? "u1" : null),
     reserver: () => { j.push("reserver"); return Promise.resolve({ ok: true, id: "a1", reste: 2 }); },
-    terminer: (_, st) => { j.push(st); return Promise.resolve(); },
+    terminer: (_, st, s) => { j.push(st + (st === "echec" && s ? ":" + s.entree : "")); return Promise.resolve(); },
     extraire: (e) => { j.push("ia:" + e.texte); return Promise.resolve({ brut: { champs: [c("surface", "62", "62 m²")], observations: [] }, modele: "m", entree: 1, sortie: 1 } as Sortie); },
     lireLien: null, ...o,
   };
@@ -113,5 +137,7 @@ Deno.test("quota atteint : le modèle n'est pas appelé", async () => {
 });
 Deno.test("panne du modèle ou lien inconnu : analyse rendue", async () => {
   const a = banc({ extraire: () => Promise.reject(new Error("x")) }); assert.equal((await a.go({ texte: T })).status, 502); assert.deepEqual(a.j, ["reserver", "echec"]);
+  const i = banc({ extraire: () => Promise.reject(new Illisible("refusal", { modele: "m", entree: 10, sortie: 5 })) }); assert.equal((await i.go({ texte: T })).status, 502); assert.deepEqual(i.j, ["reserver", "echec:10"]);
+  const e = banc({ reserver: () => Promise.resolve({ ok: false, motif: "essais" }) }), re = await e.go({ texte: T }); assert.equal(re.status, 429); assert.equal((await re.json()).erreur.code, "essais");
   const b = banc({ lireLien: () => Promise.resolve(null) }); assert.equal((await b.go({ url: "https://x.fr/1" })).status, 404); assert.deepEqual(b.j, ["reserver", "echec"]);
 });

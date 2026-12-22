@@ -38,16 +38,20 @@ grant all on public.formules, public.abonnements, public.analyses_ia to service_
 -- Réserve une analyse avant l'appel au modèle : deux demandes simultanées ne peuvent pas dépasser le quota.
 create function public.reserver_analyse(p_user uuid, p_plafond_jour integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare v_max integer; v_mois integer; v_jour integer; v_id uuid;
+declare v_max integer; v_mois integer; v_jour integer; v_echecs integer; v_id uuid;
 begin
   perform pg_advisory_xact_lock(hashtext('reserver_analyse'));
   select f.analyses_mois into v_max from public.formules f
     where f.id = coalesce((select a.formule from public.abonnements a where a.user_id = p_user and (a.fin is null or a.fin > now())), 'gratuit');
-  -- Une analyse interrompue (« en cours » depuis plus de 10 minutes) n'est pas décomptée
-  select count(*) filter (where x.user_id = p_user), count(*) filter (where x.cree_le >= date_trunc('day', now()))
-    into v_mois, v_jour from public.analyses_ia x
-    where x.cree_le >= date_trunc('month', now()) and (x.statut = 'ok' or (x.statut = 'en_cours' and x.cree_le > now() - interval '10 minutes'));
+  -- Quota du mois : une analyse échouée ou interrompue (« en cours » depuis plus de 10 minutes) n'est pas décomptée
+  select count(*) into v_mois from public.analyses_ia x
+    where x.user_id = p_user and x.cree_le >= date_trunc('month', now()) and (x.statut = 'ok' or (x.statut = 'en_cours' and x.cree_le > now() - interval '10 minutes'));
+  -- Mais elle a pu être facturée : elle compte dans le plafond du jour, et un compte s'arrête après 5 en 24 heures
+  select count(*) into v_jour from public.analyses_ia x where x.cree_le >= date_trunc('day', now());
+  select count(*) into v_echecs from public.analyses_ia x
+    where x.user_id = p_user and x.cree_le > now() - interval '24 hours' and (x.statut = 'echec' or (x.statut = 'en_cours' and x.cree_le <= now() - interval '10 minutes'));
   if v_mois >= v_max then return jsonb_build_object('ok', false, 'motif', 'quota'); end if;
+  if v_echecs >= 5 then return jsonb_build_object('ok', false, 'motif', 'essais'); end if;
   if v_jour >= p_plafond_jour then return jsonb_build_object('ok', false, 'motif', 'plafond'); end if;
   insert into public.analyses_ia (user_id) values (p_user) returning id into v_id;
   return jsonb_build_object('ok', true, 'id', v_id, 'reste', v_max - v_mois - 1);

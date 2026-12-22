@@ -35,7 +35,7 @@ supabase functions deploy importer-annonce
 | `ANTHROPIC_API_KEY` | oui | Clé de l'API Claude |
 | `ORIGINES_AUTORISEES` | oui | Sites autorisés à appeler le serveur, séparés par des virgules, sans chemin |
 | `MODELE_IA` | non | Modèle Claude, `claude-opus-5-6` par défaut |
-| `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, 30 par défaut |
+| `PLAFOND_ANALYSES_JOUR` | non | Analyses par jour, tous comptes confondus, échecs compris, 30 par défaut |
 | `REGROUPE_IMMO_API_KEY` | non | Lecture d'une annonce par son lien. Demande un abonnement |
 
 Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
@@ -55,7 +55,7 @@ Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publisha
 
 ## Quotas
 
-Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
+Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être facturée par Anthropic : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
 
 ```sql
 insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')

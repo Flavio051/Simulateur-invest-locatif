@@ -8,7 +8,7 @@ export interface Services {
   origines: string[];
   utilisateur(jeton: string): Promise<string | null>;
   reserver(user: string): Promise<Reservation>;
-  terminer(id: string, statut: "ok" | "echec", s?: Sortie): Promise<void>;
+  terminer(id: string, statut: "ok" | "echec", s?: Omit<Sortie, "brut">): Promise<void>;
   extraire(e: Entree): Promise<Sortie>;
   lireLien: ((lien: string) => Promise<AnnonceCatalogue | null>) | null;
 }
@@ -58,6 +58,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   const res = await s.reserver(user);
   if (!res.ok || !res.id) {
     return res.motif === "plafond" ? err(503, "plafond", "L'import avec l'IA a atteint sa limite du jour. Le copier-coller classique reste disponible.")
+      : res.motif === "essais" ? err(429, "essais", "Trop d'analyses ont échoué sur ton compte aujourd'hui. Réessaie demain, ou utilise le copier-coller classique.")
       : err(429, "quota", "Tu as utilisé toutes tes analyses IA du mois. Le copier-coller classique reste gratuit et illimité.");
   }
   const id = res.id;
@@ -77,7 +78,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     await s.terminer(id, "ok", sortie);
     return rep(200, { ...r, annonce: annonce && { titre: annonce.titre, url: annonce.url, photos: annonce.photos, publieLe: annonce.publieLe, texte }, reste: res.reste });
   } catch (e) {
-    await s.terminer(id, "echec").catch(() => {});
+    await s.terminer(id, "echec", e instanceof Illisible ? e.conso : undefined).catch(() => {});
     if (e instanceof TropLong) return err(413, "taille", "Ce PDF est trop long : garde seulement les pages de l'annonce.");
     if (e instanceof Illisible) return err(502, "illisible", "L'IA n'a pas pu lire cette annonce. Cette analyse n'est pas décomptée.");
     console.error("import", e instanceof Error ? e.name + " " + e.message.slice(0, 200) : "erreur"); // jamais le contenu de l'annonce
