@@ -11,6 +11,7 @@
     supabaseClePublique: "sb_publishable_jhj8u3YtU3c_wiLZV0eaUA_3vf_Fb_H",
     importActif: false,   // import avec l'IA : true une fois importer-annonce déployée et ANTHROPIC_API_KEY posée
     lienActif: false,     // import par lien : demande en plus REGROUPE_IMMO_API_KEY et TESTEURS_CATALOGUE
-    catalogueActif: true  // « Trouver un investissement »
+    catalogueActif: true, // « Trouver un investissement »
+    cloudActif: true      // « Sauvegarde en ligne » : demande la table sauvegardes
   };
 })();

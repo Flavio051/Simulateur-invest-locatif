@@ -30,3 +30,7 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 - « Trouver un investissement » (`supabase/functions/trouver-biens`) : recherche via l'API Regroupe Immo, éteinte par défaut et réservée aux comptes de test
 - Tests du serveur : `deno test --allow-env` dans `supabase/functions/importer-annonce` et `supabase/functions/trouver-biens` ; `node tests/catalogue.test.js`
 - Parcours dans un navigateur : `node tests/import-ia.navigateur.js`
+
+## Sauvegarde en ligne (facultative, en test)
+
+`cloud.js` garde les simulations dans le compte de la personne et les retrouve sur ses autres appareils, sans jamais écraser une modification. Le navigateur garde toujours sa copie. Fonctionnement, limites et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).

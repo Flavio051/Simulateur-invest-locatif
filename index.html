@@ -1805,8 +1805,10 @@ const mob = () => MQ.matches;
 const KEY = "bilan-locatif-v1", UI_KEY = "bilan-locatif-ui", THEME_KEY = "bilan-locatif-theme", PROFILS_KEY = "bilan-locatif-profils", ANCIEN_PROFIL_KEY = "bilan-locatif-profil";
 const store = {
   get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (k === KEY || k === PROFILS_KEY) dispatchEvent(new Event("bl:enregistre")); }
 };
+// Suppression voulue par la personne : la sauvegarde en ligne (cloud.js) supprime alors aussi sa copie
+const signalerSuppression = (genre, id) => dispatchEvent(new CustomEvent("bl:supprime", { detail: { genre, id } }));
 let db = store.get(KEY);
 if (!db || typeof db !== "object" || !db.sims || !Object.keys(db.sims).length) { const id = uid(); db = { cur: id, sims: { [id]: { s: clone(DEFAULT_SIM), updated: Date.now() } } }; }
 if (!db.sims[db.cur]) db.cur = Object.keys(db.sims)[0];
@@ -3057,7 +3059,7 @@ function act(a) {
   if (a === "offre") return ouvrirOffre();
   if (a === "profil-suppr" || a === "profil-suppr-non") { ui.supprProfil = a === "profil-suppr"; return renderForm(); }
   if (a === "profil-suppr-ok") {
-    const id = S.profil; delete PR.list[id]; ui.supprProfil = false;
+    const id = S.profil; signalerSuppression("profil_emprunteur", id); delete PR.list[id]; ui.supprProfil = false;
     for (const x of Object.values(db.sims)) if (x.s.profil === id) x.s.profil = "";
     S.profil = ""; if (PR.dernier === id) PR.dernier = Object.keys(PR.list)[0] || "";
     saveProfils(); calc(); renderForm(); update(); return;
@@ -3174,7 +3176,7 @@ function simList() {
 }
 function openSims() {
   flush();
-  openModal(mHead("Mes simulations") + `<p class="hint" style="margin-top:0">Enregistrées automatiquement dans ce navigateur.</p><div class="sims" id="sims">${simList()}</div>
+  openModal(mHead("Mes simulations") + `<p class="hint" style="margin-top:0">Enregistrées automatiquement dans ce navigateur.</p>${window.BilanCloud ? BilanCloud.bandeau() : ""}<div class="sims" id="sims">${simList()}</div>
     <div class="ctas">${Object.keys(db.sims).length > 1 ? `<button type="button" class="btn primary" data-cmp>Comparer mes biens</button>` : ""}<button type="button" class="btn${Object.keys(db.sims).length > 1 ? "" : " primary"}" data-new>Nouvelle simulation</button><button type="button" class="btn" data-export>Exporter</button><button type="button" class="btn" data-import>Importer</button></div>`);
 }
 dialog.addEventListener("click", e => {
@@ -3182,7 +3184,7 @@ dialog.addEventListener("click", e => {
   if (b.dataset.open) { switchTo(b.dataset.open); closeModal(); }
   else if (b.dataset.dup) { const id = uid(); const s = clone(db.sims[b.dataset.dup].s); s.name = (s.name || "Simulation") + " (copie)"; db.sims[id] = { s, updated: Date.now() }; store.set(KEY, db); $("#sims").innerHTML = simList(); }
   else if (b.dataset.del) { const row = b.closest(".simrow"); const a = row.querySelector(".a"); a.innerHTML = `<span class="d">Supprimer ?</span><button type="button" class="btn sm danger" data-delok="${b.dataset.del}">Oui</button><button type="button" class="btn sm" data-delno>Non</button>`; }
-  else if (b.dataset.delok) { const id = b.dataset.delok; delete db.sims[id]; if (db.cur === id) { db.cur = Object.keys(db.sims)[0]; S = normaliser(db.sims[db.cur].s); fullRender(); } store.set(KEY, db); $("#sims").innerHTML = simList(); }
+  else if (b.dataset.delok) { const id = b.dataset.delok; signalerSuppression("simulation", id); delete db.sims[id]; if (db.cur === id) { db.cur = Object.keys(db.sims)[0]; S = normaliser(db.sims[db.cur].s); fullRender(); } store.set(KEY, db); $("#sims").innerHTML = simList(); }
   else if (b.hasAttribute("data-delno")) { $("#sims").innerHTML = simList(); }
   else if (b.hasAttribute("data-new")) { newSim(); closeModal(); }
   else if (b.hasAttribute("data-export")) openExport();
@@ -4162,11 +4164,37 @@ if (window.matchMedia) { const mq = matchMedia("(prefers-color-scheme: dark)"); 
 new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 fullRender();
 lireHash();
-// Ce dont ia.js a besoin (import avec l'IA) : l'écran de vérification et la fenêtre, pas le moteur de calcul
-window.BilanLocatif = { openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
+// Pour cloud.js : lire tout ce qui est enregistré ici, et y poser ce qui arrive d'un autre appareil
+const donnees = {
+  uid,
+  propre: (type, x) => { if (type === "profils") return profilPropre(x); const s = normaliser(clone(x.s)); s.annonce = annoncePropre(s.annonce); return { s: clone(s), updated: +x.updated || Date.now() }; },
+  exemple: s => { const f = o => JSON.stringify(Object.entries(normaliser(clone(o))).filter(([k, v]) => k !== "annonce" && k !== "profil").sort((a, b) => a[0] < b[0] ? -1 : 1)); return s.name === DEFAULT_SIM.name && !s.annonce && f(s) === f(DEFAULT_SIM); },
+  lire() {
+    if (saveTimer) { clearTimeout(saveTimer); flush(); }
+    return { sims: Object.fromEntries(Object.entries(db.sims).map(([id, x]) => [id, donnees.propre("sims", x)])), profils: Object.fromEntries(Object.entries(PR.list).map(([id, p]) => [id, profilPropre(p)])) };
+  },
+  // { sims: { id: { s, updated } ou null pour retirer }, profils: { id: profil ou null } }
+  appliquer(r) {
+    if (saveTimer) { clearTimeout(saveTimer); flush(); }
+    const avant = Object.entries(db.sims), seulExemple = avant.length === 1 && donnees.exemple(avant[0][1].s), P = Object.entries(r.profils), L = Object.entries(r.sims);
+    for (const [id, p] of P) if (p) PR.list[id] = p; else delete PR.list[id];
+    if (!PR.list[PR.dernier]) PR.dernier = Object.keys(PR.list)[0] || "";
+    for (const [id, x] of L) if (x) db.sims[id] = x; else delete db.sims[id];
+    if (seulExemple && L.some(([, x]) => x)) delete db.sims[avant[0][0]]; // premier appareil vierge : ses simulations remplacent l'exemple
+    if (!Object.keys(db.sims).length) db.sims[uid()] = { s: clone(DEFAULT_SIM), updated: Date.now() };
+    const change = !db.sims[db.cur] || db.cur in r.sims; if (!db.sims[db.cur]) db.cur = Object.entries(db.sims).sort((a, b) => b[1].updated - a[1].updated)[0][0];
+    if (P.length) saveProfils(); if (L.length) store.set(KEY, db);
+    if (change) { S = normaliser(db.sims[db.cur].s); S.annonce = annoncePropre(S.annonce); }
+    if (change || P.length) fullRender();
+    if ($("#sims")) $("#sims").innerHTML = simList();
+  }
+};
+// Ce dont ia.js et cloud.js ont besoin : l'écran de vérification, la fenêtre et les données enregistrées, pas le moteur de calcul
+window.BilanLocatif = { donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
 })();
 </script>
 <script src="ia.js"></script>
+<script src="cloud.js"></script>
 
 </body>
 </html>
