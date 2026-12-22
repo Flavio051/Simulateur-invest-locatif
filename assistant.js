@@ -140,7 +140,7 @@ function fil() {
   z.innerHTML = bulle(ACCUEIL) + M.map(m => bulle(m.texte, m.auteur === "personne" ? "moi" : "")).join("")
     + (attente && attente.projet === E.projet.id ? bulle(attente.texte, "moi") + `<div class="as-m as-attend" role="status" aria-label="L'assistant écrit"><span></span><span></span><span></span></div>` : "")
     + (refuses.length ? `<div class="as-al">Non modifié, faute de certitude : ${esc(refuses.map(k => E.champs[k].nom.toLowerCase()).join(", "))}. Précisez-le dans un message, ou changez-le dans le résumé.</div>` : "")
-    + (souci ? `<div class="as-m err">${esc(souci.texte)}</div><div class="as-choix">${souci.renvoi ? `<button type="button" class="btn sm" data-as-renvoi>Réessayer</button>` : ""}<button type="button" class="btn sm" data-as-main>Remplir le résumé à la main</button></div>` : "")
+    + (souci && souci.renvoi ? bulle(souci.renvoi, "moi") : "") + (souci ? `<div class="as-m err">${esc(souci.texte)}</div><div class="as-choix">${souci.renvoi ? `<button type="button" class="btn sm" data-as-renvoi>Réessayer</button>` : ""}<button type="button" class="btn sm" data-as-main>Remplir le résumé à la main</button></div>` : "")
     + (!E.ia ? `<div class="as-m err">La conversation n'est pas encore activée. Vous pouvez déjà décrire votre projet dans le résumé.</div><div class="as-choix"><button type="button" class="btn sm" data-as-main>Remplir le résumé à la main</button></div>` : "")
     + (libre && M.length && cherchable() && !recherches[E.projet.id] ? `<div class="as-choix"><button type="button" class="btn sm primary" data-as-chercher>Chercher des biens</button></div>` : "")
     + (choix.length ? `<div class="as-choix">${choix.map(c => `<button type="button" class="btn sm" data-as-choix="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : "");
@@ -186,7 +186,7 @@ async function envoyer(texte) {
   attente = null;
   if (!E || E.projet.id !== a.projet || !$(".as")) return; // fenêtre fermée ou autre projet : la réponse est enregistrée, elle s'affichera à la prochaine ouverture
   if (err) {
-    souci = { texte: err.message, renvoi: ["quota", "plafond", "epuise", "ia", "connexion"].includes(err.code) ? "" : texte };
+    souci = { texte: err.message, renvoi: ["quota", "plafond", "epuise", "ia", "cle", "connexion"].includes(err.code) ? "" : texte };
     if (!souci.renvoi) { brouillon = brouillon || texte; const t = $("#as-texte"); if (t && !t.value) t.value = brouillon; garder(texte); } // rien de ce qui a été écrit n'est perdu
     return fil();
   }

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { type Demande, Epuise, type Fournisseur, Illisible, lireJson, type Sortie, TropLong } from "./ia.ts";
+import { CleRefusee, type Demande, Epuise, type Fournisseur, Illisible, lireJson, type Sortie, Surcharge, TropLong } from "./ia.ts";
 
 export function anthropic(client: Anthropic, model: string): Fournisseur {
   async function generer(d: Demande): Promise<Sortie> {
@@ -28,6 +28,11 @@ export function anthropic(client: Anthropic, model: string): Fournisseur {
   return {
     nom: "Anthropic (Claude)",
     testSeul: false,
-    generer: (d) => generer(d).catch((e) => { throw e instanceof Anthropic.RateLimitError ? new Epuise("minute") : e; }),
+    generer: (d) => generer(d).catch((e) => {
+      if (e instanceof Anthropic.RateLimitError) throw new Epuise("minute");
+      if (e instanceof Anthropic.InternalServerError || e instanceof Anthropic.APIConnectionError) throw new Surcharge("anthropic " + (e.status ?? "injoignable"));
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new CleRefusee("anthropic " + e.status);
+      throw e;
+    }),
   };
 }

@@ -28,9 +28,22 @@ export class TropLong extends Error {}
 export class Epuise extends Error {
   constructor(readonly periode: "jour" | "minute") { super("quota " + periode); }
 }
-export const messageEpuise = (e: Epuise) => e.periode === "jour"
-  ? "Le quota gratuit de l'IA est épuisé pour aujourd'hui. Il revient vers 9 h (heure de Paris)."
-  : "L'IA reçoit trop de demandes en ce moment. Il faut attendre une minute avant de réessayer.";
+// Le fournisseur est débordé ou injoignable : la même demande passera plus tard
+export class Surcharge extends Error {}
+// Clé fausse ou retirée, ou compte que le fournisseur veut vérifier
+export class CleRefusee extends Error {}
+
+/** Le fournisseur n'a pas servi la demande : la vraie cause à afficher, et rien à décompter. Null pour toute autre erreur. */
+export function nonServi(e: unknown): { statut: number; code: string; message: string } | null {
+  if (e instanceof Epuise) {
+    return e.periode === "jour"
+      ? { statut: 429, code: "epuise", message: "Le quota gratuit de l'IA est épuisé pour aujourd'hui. Il revient vers 9\u00a0h (heure de Paris)." }
+      : { statut: 429, code: "attente", message: "L'IA reçoit trop de demandes en ce moment. Il faut attendre une minute avant de réessayer." };
+  }
+  if (e instanceof Surcharge) return { statut: 503, code: "surcharge", message: "Le fournisseur de l'IA est surchargé en ce moment. Un nouvel essai dans quelques minutes devrait passer." };
+  if (e instanceof CleRefusee) return { statut: 503, code: "cle", message: "Le fournisseur de l'IA refuse la clé du site ou son compte. Réessayer n'y changera rien : c'est à vérifier dans les réglages." };
+  return null;
+}
 
 export function lireJson(texte: string, conso: Conso): Sortie {
   try { return { brut: JSON.parse(texte), ...conso }; } catch { throw new Illisible("json", conso); }

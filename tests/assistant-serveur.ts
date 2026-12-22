@@ -45,6 +45,7 @@ Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) =>
     s.converser = async (e) => {
       await new Promise((ok) => setTimeout(ok, 400));
       if (mode === "panne") throw new Error("panne");
+      if (mode === "surcharge") return converser(gemini({ cle: "essai", attente: 0, fetch: () => Promise.resolve(Response.json({ error: { status: "UNAVAILABLE" } }, { status: 503 })) }), e);
       if (mode === "epuise") return converser(gemini({ cle: "essai", fetch: () => Promise.resolve(Response.json({ error: { details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }, { status: 429 })) }), e);
       return { brut: SCRIPT.find(([m]) => m.test(e.question))?.[1] ?? { parcours: null, reponse: "Je note.", choix: [], changements: [] }, modele: "essai", entree: 1, sortie: 1 };
     };
