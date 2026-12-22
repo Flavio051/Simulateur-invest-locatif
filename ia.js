@@ -243,7 +243,7 @@ if (/[#&](access_token|error_description)=/.test(location.hash)) {
     history.replaceState(null, "", location.pathname + location.search);
     const alerte = echec ? "Ce lien a déjà servi ou a expiré. Demande un nouvel e-mail, et n'ouvre que le dernier reçu." : "";
     let nom = ""; try { nom = localStorage.getItem(RETOUR) || ""; } catch (e) {}
-    const defaut = conf.importActif !== false ? "import" : conf.catalogueActif ? "recherche" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
+    const defaut = conf.catalogueActif ? "recherche" : conf.importActif !== false ? "import" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
   }).catch(() => {});
 }
 racine.BilanCompte = { charger, session, avecCompte, ecrans, voirBien };

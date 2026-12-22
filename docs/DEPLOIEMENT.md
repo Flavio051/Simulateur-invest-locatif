@@ -49,7 +49,7 @@ Supabase fournit lui-même `SUPABASE_URL` et `SUPABASE_SECRET_KEYS`.
 
 Dans `config.js`, mets l'adresse du projet et sa clé **publique** (`sb_publishable_…`). Une clé `sb_secret_…` n'a rien à faire dans ce fichier.
 
-`importActif` passe à `true` une fois `importer-annonce` déployée et `GEMINI_API_KEY` posée. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
+`importActif` est à `true` depuis que `importer-annonce` est déployée ; tant que `GEMINI_API_KEY` manque, le serveur renvoie au copier-coller classique. `lienActif` et `catalogueActif` ne passent à `true` que si `REGROUPE_IMMO_API_KEY` et `TESTEURS_CATALOGUE` sont posées.
 
 ## 5. Vérifier avant d'ouvrir au public
 
