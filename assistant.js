@@ -249,7 +249,7 @@ function points(a) {
 }
 const manquants = a => { const n = a.criteres.length, k = n - a.criteres.filter(c => c.statut === "inconnu").length; return `<small>${k < n ? `${k} critère${k > 1 ? "s" : ""} sur ${n}<br>vérifié${k > 1 ? "s" : ""}` : `${n} critère${n > 1 ? "s" : ""}<br>vérifié${n > 1 ? "s" : ""}`}</small>`; };
 /* Classement à l'intérieur de chaque groupe. La note n'est jamais modifiée : à note égale, moins de points faibles d'abord, puis le prix au m². */
-const TRIS = { note: "Accord avec le projet", m2: "Prix au m², du plus bas", prix: "Prix, du plus bas", loyer: "Loyer nécessaire au m², du plus bas" };
+const TRIS = { note: "Accord avec le projet", m2: "Prix au m², du plus bas", prix: "Prix, du plus bas", loyer: "Loyer pour se payer seul, du plus bas" };
 const haut = v => v === null || v === undefined ? Infinity : v, cmp = (a, b) => a === b ? 0 : a - b;
 const faibles = b => b.avis.attention.length + b.avis.criteres.filter(c => c.statut === "non" || c.statut === "presque").length;
 const departage = (x, y) => cmp(faibles(x), faibles(y)) || cmp(haut(x.prixM2), haut(y.prixM2));
@@ -257,24 +257,24 @@ function trier(L) {
   const cle = { m2: b => b.prixM2, prix: b => b.prix, loyer: b => loyerM2(b) }[tri], note = (x, y) => (y.avis.note === null ? -1 : y.avis.note) - (x.avis.note === null ? -1 : x.avis.note);
   return L.slice().sort((x, y) => (cle ? cmp(haut(cle(x)), haut(cle(y))) : 0) || note(x, y) || departage(x, y));
 }
-/* Loyer d'équilibre au m², par le moteur du simulateur, avec les seules données de la liste. Gardé avec le projet utilisé : 20 biens se calculent une fois. */
-const LOYERS_M2 = new Map();
-function loyerM2(b) {
+/* Loyer d'équilibre par mois, et au m² pour classer des biens de tailles différentes, par le moteur du simulateur, avec les seules données de la liste. Gardé avec le projet utilisé : 20 biens se calculent une fois. */
+const LOYERS = new Map(), loyerM2 = b => { const v = loyerSeul(b); return v && Math.round(v / b.surface * 10) / 10; };
+function loyerSeul(b) {
   if (E.projet.parcours !== "locatif" || !b.surface) return null; const k = b.id + b.prix + empreinte(E.projet);
-  if (!LOYERS_M2.has(k)) { const f = Object.assign({ description: "", texte: "", photos: [], liens: [] }, b), v = racine.BilanAnalyse.analyser(B.moteur, f, C.depuisFiche(f, B.lireAnnonce, B.hoteDe), E.projet, null).chiffres.loyer_equilibre; LOYERS_M2.set(k, v ? Math.round(v / b.surface * 10) / 10 : null); }
-  return LOYERS_M2.get(k);
+  if (!LOYERS.has(k)) { const f = Object.assign({ description: "", texte: "", photos: [], liens: [] }, b), v = racine.BilanAnalyse.analyser(B.moteur, f, C.depuisFiche(f, B.lireAnnonce, B.hoteDe), E.projet, null).chiffres.loyer_equilibre; LOYERS.set(k, v || null); }
+  return LOYERS.get(k);
 }
 function barreTri(R) {
   const notes = R.biens.filter(b => b.avis.note !== null).map(b => b.avis.note), max = Math.max(...notes), n = notes.filter(x => x === max).length, k = R.biens[0].avis.criteres.length;
   return `<div class="as-tri"><label for="as-tri">Classer par</label><select class="selbox" id="as-tri">${Object.entries(TRIS).filter(([t]) => t !== "loyer" || E.projet.parcours === "locatif").map(([t, x]) => `<option value="${t}"${t === tri ? " selected" : ""}>${x}</option>`).join("")}</select></div>`
     + (n > 1 && tri === "note" ? `<p class="hint">${n} biens ont la même note de ${max} : elle compare ${k} critère${k > 1 ? "s" : ""} seulement. À note égale, les biens avec le moins de points faibles passent d'abord, puis le prix au m² le plus bas. Pour mieux les départager, ajoutez des critères à votre projet, comme la surface ou les travaux acceptés.</p>` : "")
-    + (tri === "loyer" ? `<p class="hint">Loyer par m² à partir duquel le bien se paie seul, travaux estimés compris. Plus il est bas, plus l'équilibre est facile à atteindre. Copropriété et taxe foncière sont des repères : « Analyser » reprend celles de l'annonce.</p>` : "");
+    + (tri === "loyer" ? `<p class="hint">C'est le loyer qu'il faut demander pour que le bien se paie seul, travaux estimés compris, sans rien ajouter chaque mois. Les biens sont classés par loyer au m², pour comparer des tailles différentes : plus il est bas, plus c'est facile à atteindre. Copropriété et taxe foncière sont des repères : « Analyser » reprend celles de l'annonce.</p>` : "");
 }
 const donnees = a => `Données : ${a.donnees.connues} sur ${a.donnees.sur} renseignées${a.donnees.manque.length ? `, sans ${a.donnees.manque.join(", ")}` : ""}.${a.donnees.jours === null ? "" : ` En vente depuis ${a.donnees.jours < 1 ? "moins d'un jour" : B.plural(a.donnees.jours, "jour")}.`}`;
 const suivi = id => (suivis[E.projet.id] || {})[id];
 const boutons = b => { const f = suivi(b.id), garde = f && f.statut === "favori"; return `<div class="ctas"><button type="button" class="btn sm primary" data-as-etudier="${esc(b.id)}">Analyser</button><button type="button" class="btn sm" data-as-voir="${esc(b.id)}">${E.projet.parcours === "locatif" ? "Voir et simuler" : "Voir l'annonce"}</button><button type="button" class="btn sm" data-as-garder="${esc(b.id)}" aria-pressed="${!!garde}">${garde ? "♥ Gardé" : "♡ Garder"}</button>${garde ? "" : `<button type="button" class="btn sm" data-as-ecarter="${esc(b.id)}">Écarter</button>`}</div>`; };
 const carte = (b, plus) => suivi(b.id) && suivi(b.id).statut === "ecarte" ? `<div class="as-al">Écarté : ${esc(b.titre)}. Il ne sera plus proposé pour ce projet. <button type="button" class="btn sm" data-as-reprendre="${esc(b.id)}">Annuler</button></div>` : `<article class="as-b">${b.photo ? `<img class="ph" src="${esc(b.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="ph">Sans photo</div>`}<div><div class="as-bt"><div><h4>${esc(b.titre)}</h4>
-  <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p>${tri === "loyer" && onglet === "resultats" && loyerM2(b) ? `<p>Se paie seul à partir de <b>${B.nf(1).format(loyerM2(b))} € de loyer par m²</b></p>` : ""}<p>${esc([b.type[0].toUpperCase() + b.type.slice(1), b.ville, b.surface ? B.nf(1).format(b.surface) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : "", b.chambres ? B.plural(b.chambres, "chambre") : ""].filter(Boolean).join(" · "))}</p></div>
+  <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p>${tri === "loyer" && onglet === "resultats" && loyerM2(b) ? `<p>Se paie seul à partir de <b>${B.eur(loyerSeul(b))} de loyer par mois</b>, soit ${B.nf(1).format(loyerM2(b))} € / m²</p>` : ""}<p>${esc([b.type[0].toUpperCase() + b.type.slice(1), b.ville, b.surface ? B.nf(1).format(b.surface) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : "", b.chambres ? B.plural(b.chambres, "chambre") : ""].filter(Boolean).join(" · "))}</p></div>
   ${!b.avis ? "" : `<div class="as-n ${b.avis.groupe}">${b.avis.note === null ? "<small>Pas de note</small>" : `<b>${b.avis.note}</b><small>sur 100</small>`}${manquants(b.avis)}</div>`}</div>
   ${b.avis ? points(b.avis) + calcul(b.avis) : ""}<p class="hint">${b.avis ? esc(donnees(b.avis)) : ""}${b.sources.length ? ` Source : ${esc(b.sources.join(", "))}.` : ""}</p>
   ${boutons(b)}${typeof plus === "string" ? plus : ""}</div></article>`;
