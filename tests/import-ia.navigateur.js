@@ -48,6 +48,12 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await p.goto(U + "?test=0"); assert.deepStrictEqual(await vus(), [0, 0]); await p.goto(U); assert.deepStrictEqual(await vus(), [0, 0]);
       assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  phase de test : affichée et masquée par l'adresse");
     }
+    { // Lien de connexion déjà utilisé : retour sur la recherche, avec l'explication
+      const { p, erreurs, ctx } = await ouvrir(false); await p.goto(U + "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid");
+      await p.waitForFunction(() => /déjà servi/.test((document.querySelector("#dialog .ia-msg") || {}).textContent || "")); assert.match(await p.textContent("#dialog"), /Trouver un investissement/); assert.ok(!/error/.test(p.url()));
+      if (cap) await p.screenshot({ path: `${cap}/lien-utilise.png` });
+      assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien déjà utilisé : expliqué dans la fenêtre de recherche");
+    }
     { // Connexion par e-mail
       const { p, erreurs, envois, ctx } = await ouvrir(true); await p.goto(U); await p.click("#btn-imp"); await p.click("#dialog [data-ia-ouvrir]");
       await p.fill("#ia-mail", "test@exemple.fr"); await p.click("[data-ia-mail] button"); await p.waitForFunction(() => /Lien envoyé/.test(document.querySelector(".ia-msg").textContent));
