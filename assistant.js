@@ -18,7 +18,7 @@ const GROUPES_VENTE = { exact: "Annonces proches de votre bien", verifier: "Une 
 const recherches = {}, POSITION = {};
 /* Par projet : suivis = { référence: { statut, commentaire, loyer } } ; favoris = { biens, pour } relus chez le fournisseur ; etudes = biens analysés à l'écran ;
    sujets = biens joints aux messages ; loyers saisis. fiches : annonces complètes déjà lues. */
-const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {}, analyses = {}; // analyses : les plus récentes, relues sur le serveur
+const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {}, secteurs = {}, analyses = {}; // analyses : les plus récentes, relues sur le serveur
 /* La page « Votre projet immobilier » (espace.js) se redessine à chaque changement. */
 const signaler = () => racine.dispatchEvent(new Event("bilan-assistant"));
 let onglet = "resultats", charge = false, tri = "note";
@@ -66,6 +66,8 @@ style.textContent = `
 .as-et thead th{font-size:14.5px;color:var(--ink)}.as-et tbody th{font-weight:500;color:var(--muted)}
 .as-et td{font-variant-numeric:tabular-nums}.as-et td b.non{color:var(--neg)}.as-et td b.oui{color:var(--pos)}
 .as-et .txt{margin:0;width:100%;min-width:0}
+.as-of{border-top:1px solid var(--line);padding:12px 0}.as-of h4{margin:0 0 3px;font-size:15px}.as-of p{margin:4px 0}.as-of ul{margin:6px 0;padding-left:20px;font-size:14px}.as-of summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
+.as-biens a{color:var(--accent-ink)}
 .as-conv,.as-resume{min-height:0;min-width:0;display:flex;flex-direction:column}
 .as-fil{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 6px 12px 0;overscroll-behavior:contain}
 .as-m{max-width:min(85%,60ch);padding:11px 14px;border-radius:16px;white-space:pre-line;overflow-wrap:anywhere;line-height:1.5;background:var(--surface-3);align-self:flex-start;border-bottom-left-radius:5px}
@@ -380,14 +382,30 @@ function ecranFavoris(z, sous) {
 const loyerDe = id => { const k = E.projet.id + id; return k in loyers ? loyers[k] : suivi(id) && suivi(id).loyer || null; };
 function analyse(id) { const f = fiches[id], b = trouver(id) || f; return racine.BilanAnalyse.analyser(B.moteur, Object.assign({}, f, { avis: b.avis }), C.depuisFiche(f, B.lireAnnonce, B.hoteDe), E.projet, loyerDe(id)); }
 function pourAssistant(id) {
-  const b = trouver(id) || fiches[id], a = analyse(id), av = b.avis, v = racine.BilanAnalyse.verifications(b, E.projet), mots = { ok: "Respecté", presque: "Presque respecté", non: "Non respecté", inconnu: "Non précisé" };
-  return { type: b.type, ville: b.ville, dpe: b.dpe, chiffres: a.chiffres, hypotheses: a.hypotheses.concat(a.bloque || []), points: (av ? av.criteres.map(c => `${mots[c.statut]} : ${c.detail}`).concat(av.atouts, av.attention, av.averifier.map(t => "À vérifier, la personne veut l'éviter : " + t)) : []).concat(a.alertes), averifier: v.points.concat(v.documents.map(t => "À demander : " + t)) };
+  const b = trouver(id) || fiches[id], a = analyse(id), av = b.avis, S = secteurs[id], W = S && S.ventes, v = racine.BilanAnalyse.verifications(b, E.projet), mots = { ok: "Respecté", presque: "Presque respecté", non: "Non respecté", inconnu: "Non précisé" };
+  return { type: b.type, ville: b.ville, dpe: b.dpe, officiel: S && S.pourIA || [], chiffres: W ? Object.assign({ ventes_mediane: W.mediane, ventes_nombre: W.nombre }, W.ecart === null ? {} : { ventes_ecart: W.ecart }, a.chiffres) : a.chiffres, hypotheses: a.hypotheses.concat(a.bloque || []), points: (av ? av.criteres.map(c => `${mots[c.statut]} : ${c.detail}`).concat(av.atouts, av.attention, av.averifier.map(t => "À vérifier, la personne veut l'éviter : " + t)) : []).concat(a.alertes), averifier: v.points.concat(v.documents.map(t => "À demander : " + t)) };
 }
 async function etudier(ids) {
   const P = E.projet, v = vue; if (!etudes[P.id]) POSITION[P.id] = $(".as-biens").scrollTop; direB("");
   try { for (const id of ids) if (!fiches[id]) fiches[id] = (await serveur({ id }, "trouver-biens")).bien; } catch (e) { if (ouverte(v)) { biens(); direB(e.message); } return; }
-  if (!ouverte(v) || E.projet.id !== P.id) return; etudes[P.id] = ids; biens(); $(".as-biens").scrollTop = 0; ids.forEach(retenir);
+  if (!ouverte(v) || E.projet.id !== P.id) return; etudes[P.id] = ids; biens(); $(".as-biens").scrollTop = 0; ids.forEach(retenir); ids.forEach(lireSecteur);
 }
+/* Données publiques autour du bien (ventes passées, risques, urbanisme), lues par le serveur. La position ne sert que si l'annonce la donne au point près. */
+async function lireSecteur(id) {
+  if (secteurs[id] && !secteurs[id].erreur && !secteurs[id].blocs.some(x => x.etat === "panne")) return;
+  const f = fiches[id], p = f.position, v = vue; delete secteurs[id]; montrerSecteur(id);
+  try { if (!f.commune) throw dite("L'annonce ne précise pas la commune."); secteurs[id] = await serveur({ action: "secteur", commune: f.commune, categorie: f.categorie, prixM2: f.prixM2, point: p && p.precision === "point" ? { lon: p.lon, lat: p.lat } : null }, "trouver-biens"); }
+  catch (e) { secteurs[id] = { erreur: e.message, blocs: [], pourIA: [], ventes: null }; }
+  if (ouverte(v)) montrerSecteur(id);
+}
+const montrerSecteur = id => { for (const z of document.querySelectorAll("#dialog [data-as-secteur]")) if (z.dataset.asSecteur === id) z.innerHTML = officiel(id); };
+function officiel(id) {
+  const S = secteurs[id], encore = `<button type="button" class="btn sm" data-as-resecteur="${esc(id)}">Réessayer</button>`; if (!S) return `<p class="hint" role="status">Lecture des données officielles…</p>`;
+  if (S.erreur) return `<div class="as-al">${esc(S.erreur)} ${encore}</div>`;
+  return S.blocs.map(x => `<div class="as-of"><h4>${esc(x.titre)}</h4><p>${esc(x.phrase)}${x.etat === "panne" ? " " + encore : ""}</p>${x.points.length > 3 ? `<details><summary>${B.plural(x.points.length, "point")} à lire</summary>${puces(x.points)}</details>` : puces(x.points)}${x.limite ? `<p class="hint">${esc(x.limite)}</p>` : ""}
+    <p class="hint">Source : <a href="${esc(/^https:\/\//.test(x.source.url) ? x.source.url : "")}" target="_blank" rel="noopener noreferrer">${esc(x.source.nom)}</a>${x.date ? `. ${esc(x.date)}` : ""}.${x.fiabilite ? ` Fiabilité pour ce bien : <b>${x.fiabilite}</b>.` : ""}</p></div>`).join("");
+}
+const puces = L => L.length ? `<ul>${L.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "";
 /* Garde les chiffres de l'analyse pour la retrouver plus tard. Un échec ne gêne pas la lecture : l'analyse est déjà à l'écran. */
 async function retenir(id) {
   const P = E.projet.id, b = fiches[id], a = analyse(id); if (a.bloque) return;
@@ -414,10 +432,11 @@ function etude(z) {
   const autres = []; for (const M of [favoris[P.id], recherches[P.id]]) for (const b of M && M.biens || []) if (b && !ids.includes(b.id) && !autres.some(x => x.id === b.id) && !(suivi(b.id) && suivi(b.id).statut === "ecarte")) autres.push(b);
   z.innerHTML = `<div class="ctas" style="margin-top:0"><button type="button" class="btn sm" data-as-fermer-etude>Retour aux biens</button></div><h3>${deux ? "Comparaison de deux biens" : "Analyse du bien"}</h3>
     ${L.map(({ id, a }) => `<div class="as-al"><b>${esc(nomBien(id))}.</b> ${esc(bref(a))}</div>`).join("")}
-    ${E.ia ? `<h3>Demander l'avis de l'assistant</h3><p class="hint">Il reçoit ces chiffres et votre projet, pas le texte de l'annonce ni les photos.</p><div class="as-choix">${(deux ? ["Lequel me conseillez-vous ?", "Quelles sont les différences importantes ?"] : vend() ? ["En quoi ce bien ressemble-t-il au mien ?", "Comment préparer ma vente ?"] : ["Est-ce une bonne affaire ?", "Quels sont les risques ?", "Que vérifier avant une visite ?", "Quels documents demander ?"]).map(q => `<button type="button" class="btn sm" data-as-demander="${esc(q)}"${attente ? " disabled" : ""}>${esc(q)}</button>`).join("")}</div>` : ""}
+    ${E.ia ? `<h3>Demander l'avis de l'assistant</h3><p class="hint">Il reçoit ces chiffres, les données officielles et votre projet, pas le texte de l'annonce ni les photos.</p><div class="as-choix">${(deux ? ["Lequel me conseillez-vous ?", "Quelles sont les différences importantes ?"] : vend() ? ["En quoi ce bien ressemble-t-il au mien ?", "Comment préparer ma vente ?"] : ["Est-ce une bonne affaire ?", "Quels sont les risques ?", "Que vérifier avant une visite ?", "Quels documents demander ?"]).map(q => `<button type="button" class="btn sm" data-as-demander="${esc(q)}"${attente ? " disabled" : ""}>${esc(q)}</button>`).join("")}</div>` : ""}
     <table class="as-et"><thead><tr><td></td>${L.map(({ id, b }) => `<th scope="col">${esc(b.titre)} ${B.dpeBadge(b.dpe)}</th>`).join("")}</tr></thead><tbody>${saisie}${loc ? LOCATIF.map(range).join("") : ""}${LIGNES.map(range).join("")}</tbody></table>
     ${loc ? `<p class="hint">Le loyer n'est jamais inventé : relevez deux ou trois annonces de location semblables dans le quartier. « Moins bien » : loyer 5 % plus bas et un mois vide de plus par an. « Mal » : loyer 10 % plus bas, deux mois vides de plus, charges et taux plus élevés.</p>` : ""}
     ${deux ? `<div class="ctas"><button type="button" class="btn sm" data-as-seul>Ne garder que le premier</button></div>` : autres.length ? `<h3><label for="as-comparer">Comparer avec un autre bien</label></h3><select class="selbox" id="as-comparer"><option value="">Choisir</option>${autres.map(b => `<option value="${esc(b.id)}">${esc(nomBien(b.id) + (b.surface ? `, ${B.nf(1).format(b.surface)} m²` : ""))}</option>`).join("")}</select>` : ""}
+    ${L.map(({ id }) => `<h3>Données officielles${deux ? ` : ${esc(nomBien(id))}` : ""}</h3><div data-as-secteur="${esc(id)}">${officiel(id)}</div>`).join("")}
     ${L.map(({ id, a }) => a.hypotheses.length || a.alertes.length ? `<h3>${deux ? esc(nomBien(id)) : "Ce qui a servi au calcul"}</h3><ul class="as-pts">${liste(a.alertes.map(t => ["doute", t]))}</ul><ul class="hint">${a.hypotheses.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "").join("")}
     ${L.filter((x, i) => !i || x.v.points.join() !== L[0].v.points.join()).map(({ id, v }) => `<h3>${v.titre}${deux && L[1].v.points.join() !== L[0].v.points.join() ? ` : ${esc(nomBien(id))}` : ""}</h3><ul class="as-pts">${liste(v.points.map(t => ["doute", t]))}</ul><details><summary>${vend() ? "Documents à préparer" : "Documents à demander"}</summary><ul class="hint">${v.documents.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details><p class="hint">Sites officiels : ${v.liens.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(" · ")}</p>`).join("")}
     <p class="hint">Estimation, pas un conseil en investissement. ${loc && L.every(x => simulable(x.b)) ? "Pour tout régler, ouvrez « Voir et simuler »." : ""}</p><p class="msg ia-msg err" data-as-bmsg role="alert"></p>`;
@@ -449,6 +468,7 @@ document.addEventListener("click", async ev => {
   if (b = c("[data-as-reprendre]")) return basculer(b, b.dataset.asReprendre, { statut: null });
   if (b = c("[data-as-reafficher]")) { b.disabled = true; const P = E.projet.id; if (await suivre(null, { statut: null })) { for (const k in suivis[P]) if (suivis[P][k].statut === "ecarte") delete suivis[P][k]; if (E.projet.id === P) chercher(recherches[P].cles); } else b.disabled = false; return; }
   if (b = c("[data-as-etudier]")) { b.disabled = true; return etudier([b.dataset.asEtudier]); }
+  if (b = c("[data-as-resecteur]")) return lireSecteur(b.dataset.asResecteur);
   if (c("[data-as-fermer-etude]")) { delete etudes[E.projet.id]; biens(); $(".as-biens").scrollTop = POSITION[E.projet.id] || 0; return; }
   if (c("[data-as-seul]")) return etudier(etudes[E.projet.id].slice(0, 1));
   if (b = c("[data-as-demander]")) return demander(b.dataset.asDemander);

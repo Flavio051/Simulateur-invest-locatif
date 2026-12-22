@@ -12,7 +12,7 @@ const annonce = (n: number, x: Record<string, unknown>) => ({ id: `00000000-0000
 const ANNONCES = [
   annonce(1, { title: "Maison d'essai avec jardin", price: 239000, price_per_sqm: 2490, price_drop: { pct: 4.2, days_ago: 6 } }),
   annonce(2, { title: "Maison d'essai <b>sans chambres précisées</b>", price: 210000, price_per_sqm: 2188, bedrooms: null, dpe_letter: null, works_needed: null, photos: [] }),
-  annonce(3, { title: "Maison d'essai à rénover", price: 180000, price_per_sqm: 1875, bedrooms: 2, dpe_letter: "F", works_needed: "heavy" }),
+  annonce(3, { title: "Maison d'essai à rénover", price: 180000, price_per_sqm: 1875, position: { lon: 4.05, lat: 49.25, precision: "point" }, bedrooms: 2, dpe_letter: "F", works_needed: "heavy" }),
   annonce(4, { title: "Maison d'essai plus chère", price: 262500, price_per_sqm: 2600, outdoor_space: "terrasse", dpe_letter: "B" }),
   annonce(5, { title: "Terrain d'essai", property_type: "terrain", price: 78000, surface: null, surface_terrain: 640, rooms: null, bedrooms: null, construction_year: null, dpe_letter: null, works_needed: null, outdoor_space: null }),
   annonce(6, { title: "Local d'activité d'essai", property_type: "local_activite", price: 190000, price_per_sqm: 950, surface: 200, rooms: null, bedrooms: null }),
@@ -20,6 +20,11 @@ const ANNONCES = [
 const fournisseur = (async (u: string) => {
   const q = new URL(u).searchParams, id = u.match(/listings\/([0-9a-f-]+)$/)?.[1];
   if (u.startsWith("https://geo.")) return Response.json([["Reims", "51454"], ["Tinqueux", "51573"]].filter(([n]) => n.toLowerCase() === q.get("nom")).map(([nom, code]) => ({ nom, code, codeDepartement: "51", centre: { coordinates: [4.03, 49.25] } })));
+  // Données officielles : réponses des vrais services pour Reims, réduites ; Géorisques en panne pour l'annonce 3
+  if (u.includes("tabular-api")) return Response.json({ data: [{ echelle_geo: "commune", nb_ventes_whole_maison: 2700, med_prix_m2_whole_maison: 2692 }] });
+  if (u.includes("georisques")) return u.includes("latlon=4.03,") ? Response.json({ url: "https://www.georisques.gouv.fr/", risquesNaturels: { inondation: { libelle: "Inondation", libelleStatutCommune: "Risque Existant", libelleStatutAdresse: "Risque Inconnu" }, seisme: { libelle: "Séisme", libelleStatutCommune: "Risque Existant - faible", libelleStatutAdresse: "Risque Existant - faible" } }, risquesTechnologiques: {} }) : new Response("", { status: 503 });
+  if (u.includes("zone-urba")) return Response.json({ features: [{ properties: { typezone: "U", libelle: "UAb", libelong: "Zone urbanisée de forme urbaine dense", idurba: "51454_PLU_20251027", gpu_timestamp: "2025-11-03T11:19:25Z" } }] });
+  if (u.includes("municipality")) return Response.json({ features: [{ properties: { is_rnu: false } }] });
   if (id) return Response.json({ ...ANNONCES.find((a) => a.id === id), description: "Description inventée pour les tests.", urls: [{ url: "https://exemple.test/annonce", source: { name: "Exemple" } }] });
   await new Promise((ok) => setTimeout(ok, 300));
   const L = (ANNONCES as unknown as Array<{ price: number; property_type: string }>).filter((a) => a.price <= +(q.get("max_price") ?? 1e9) && q.get("property_type")!.split(",").includes(a.property_type));
