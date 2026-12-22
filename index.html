@@ -817,6 +817,20 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
 .fiche-ph:hover .fp-nav,.fp-nav:focus-visible{opacity:1}
 .fp-nav.prev{left:10px}.fp-nav.next{right:10px}
 .fp-n{position:absolute;right:10px;bottom:10px;background:rgba(10,16,24,.66);color:#fff;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;font-variant-numeric:tabular-nums}
+[data-photo]{cursor:zoom-in}
+img[data-photo]:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.vis{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#080c12;color:#fff;overflow:hidden}
+html:has(.vis[open]){overflow:hidden}
+.vis-track{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain;outline:none}
+.vis-track::-webkit-scrollbar{display:none}
+.vis-track img{flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;user-select:none;-webkit-user-drag:none}
+.vis button{position:absolute;display:grid;place-items:center;width:46px;height:46px;border:0;border-radius:50%;background:rgba(255,255,255,.92);color:#142030;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.vis button:focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
+.vis .vis-x{top:calc(14px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px))}
+.vis .vis-p,.vis .vis-s{top:50%;transform:translateY(-50%)}.vis .vis-p{left:14px}.vis .vis-s{right:14px}
+.vis-n{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(10,16,24,.72);font-size:14px;font-weight:700;padding:5px 13px;border-radius:999px;font-variant-numeric:tabular-nums;pointer-events:none}
+.vis.une .vis-p,.vis.une .vis-s,.vis.une .vis-n{display:none}
+@media (hover:none){.vis .vis-p,.vis .vis-s{display:none}}
 .fiche-b{padding:12px 14px 14px;display:grid;gap:6px}
 .fiche-src{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600}
 .fiche-src .pill{cursor:pointer;border:0;font:inherit;font-size:10.5px;font-weight:700}
@@ -3144,6 +3158,46 @@ document.addEventListener("click", e => {
 });
 addEventListener("scroll", () => { if (Date.now() - ttScroll > 900) tt.hidden = true; }, { passive: true });
 
+/* ---------- Photos en grand : toute image marquée data-photo s'ouvre en plein écran ----------
+   Les photos à parcourir viennent de data-photos (liste complète) sur le bloc, sinon des images du bloc. */
+const vis = document.createElement("dialog"); let visN = 0, visDe = null;
+vis.className = "vis"; vis.setAttribute("aria-label", "Photos en grand");
+vis.innerHTML = `<div class="vis-track"></div><button type="button" class="vis-p" data-vis="-1" aria-label="Photo précédente">‹</button><button type="button" class="vis-s" data-vis="1" aria-label="Photo suivante">›</button><button type="button" class="vis-x" aria-label="Fermer" autofocus>×</button><span class="vis-n" aria-live="polite"></span>`;
+document.body.append(vis);
+const visT = vis.querySelector(".vis-track");
+function visMaj() {
+  const n = visT.children.length; vis.classList.toggle("une", n < 2); vis.querySelector(".vis-n").textContent = visN + 1 + " / " + n;
+  [visN - 1, visN, visN + 1].forEach(i => { if (visT.children[i]) visT.children[i].loading = "eager"; });
+}
+function visAller(i) { const n = visT.children.length; if (!n) return; visN = (i + n) % n; visT.scrollLeft = visN * visT.clientWidth; visMaj(); }
+function voirPhotos(el) {
+  if (!vis.showModal || vis.open) return;
+  const bloc = el.closest("[data-photos],.fp-track,.rv-ph"), src = el.getAttribute("src");
+  const L = bloc && bloc.dataset.photos ? JSON.parse(bloc.dataset.photos) : (bloc ? $$("img[data-photo]", bloc) : [el]).map(x => x.getAttribute("src"));
+  visT.innerHTML = L.map((u, i) => `<img src="${esc(u)}" alt="Photo ${i + 1} sur ${L.length}" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">`).join("");
+  visDe = bloc && bloc.matches(".fp-track") ? bloc : null; vis.showModal(); visAller(src ? Math.max(0, L.indexOf(src)) : +el.dataset.photo || 0);
+}
+document.addEventListener("click", e => { const el = e.target.closest("[data-photo]"); if (el) voirPhotos(el); });
+vis.addEventListener("click", e => {
+  const b = e.target.closest("button"), im = e.target;
+  if (b) return b.dataset.vis ? visAller(visN + +b.dataset.vis) : vis.close();
+  if (im.matches("img") && im.naturalWidth) { // un clic autour de la photo ferme, un clic dessus non
+    const r = im.getBoundingClientRect(), k = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight);
+    if (Math.abs(e.clientX - r.left - r.width / 2) <= im.naturalWidth * k / 2 && Math.abs(e.clientY - r.top - r.height / 2) <= im.naturalHeight * k / 2) return;
+  }
+  vis.close();
+});
+visT.addEventListener("scroll", () => { const i = Math.round(visT.scrollLeft / Math.max(1, visT.clientWidth)); if (vis.open && i !== visN && visT.children[i]) { visN = i; visMaj(); } });
+visT.addEventListener("error", e => { if (!e.target.matches("img")) return; const i = Array.from(visT.children).indexOf(e.target); e.target.remove(); if (!visT.children.length) { vis.close(); toast("Cette photo n'est plus disponible."); } else visAller(Math.min(i < visN ? visN - 1 : visN, visT.children.length - 1)); }, true);
+vis.addEventListener("close", () => { const u = visT.children[visN] && visT.children[visN].getAttribute("src"), i = visDe ? Array.from(visDe.children).findIndex(x => x.getAttribute("src") === u) : -1; if (i >= 0) visDe.scrollLeft = i * visDe.clientWidth; visT.innerHTML = ""; });
+// En capture : Échap ferme la photo, pas la fenêtre restée dessous
+addEventListener("keydown", e => {
+  if (vis.open) { if (e.key === "Escape") vis.close(); else if (e.key === "ArrowLeft") visAller(visN - 1); else if (e.key === "ArrowRight") visAller(visN + 1); else return; e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (e.key !== "Enter" && e.key !== " " || !e.target.matches) return;
+  const tr = e.target, el = tr.matches(".fp-track") ? tr.children[Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth))] : tr.matches("[data-photo]") ? tr : null;
+  if (el) { e.preventDefault(); voirPhotos(el); }
+}, true);
+
 /* ---------- Fenêtres : notaire, simulations, export ---------- */
 const modal = $("#modal"), dialog = $("#dialog");
 let lastFocus = null;
@@ -3320,7 +3374,7 @@ function ficheHTML() {
     I.meuble ? "Meublé" : "", I.venduLoue ? "Vendu loué" : ""].filter(Boolean);
   const pm2 = X.surface > 0 && X.prixAffiche > 0 ? eur(X.prixAffiche / X.surface) + " / m²" : "";
   return `<div class="fiche">
-    ${ph.length ? `<div class="fiche-ph"><div class="fp-track" tabindex="0" role="group" aria-label="Photos du bien">${ph.map((u, i) => `<img src="${esc(u)}" alt="Photo ${i + 1} sur ${ph.length}" loading="${i < 2 ? "eager" : "lazy"}" decoding="async" referrerpolicy="no-referrer" draggable="false">`).join("")}</div>
+    ${ph.length ? `<div class="fiche-ph"><div class="fp-track" tabindex="0" role="group" aria-label="Photos du bien, Entrée pour agrandir">${ph.map((u, i) => `<img data-photo src="${esc(u)}" alt="Photo ${i + 1} sur ${ph.length}" loading="${i < 2 ? "eager" : "lazy"}" decoding="async" referrerpolicy="no-referrer" draggable="false">`).join("")}</div>
       ${ph.length > 1 ? `<button type="button" class="fp-nav prev" data-fp="-1" aria-label="Photo précédente">‹</button><button type="button" class="fp-nav next" data-fp="1" aria-label="Photo suivante">›</button><span class="fp-n" aria-hidden="true">1 / ${ph.length}</span>` : ""}</div>` : ""}
     <div class="fiche-b">
       <div class="fiche-src"><span>${esc(A.site || "Annonce")}</span>${A.publieLe ? `<span>· ${jourLabel(A.publieLe)}</span>` : ""}${j != null && j >= 60 ? `<button type="button" class="pill attention tip" data-tip="${esc(`Annonce en ligne depuis ${j} jours : le vendeur est souvent plus ouvert à la négociation. Teste une offre plus basse avec « Variation du prix ».`)}">Négociable ?</button>` : ""}${I.baisse ? `<span class="pill info">Prix en baisse</span>` : ""}</div>
@@ -3591,7 +3645,7 @@ function ouvrirRevue(r) {
   const vide = S.prix == null && S.surface == null && !S.annonce;
   const ph = r.photos || [], ap = r.apercus || [], vides = r.ia ? REV_CH.filter(([k]) => REV_VIDES.includes(k) && !r.champs[k]) : [];
   openModal(mHead("Voilà ce qu'on a trouvé") +
-    `<div class="rv-top">${ap.length ? `<div class="rv-ph">${ap.map((u, i) => `<figure><img src="${esc(u)}" alt="Ta photo ${i + 1}"><figcaption>Photo ${i + 1}</figcaption></figure>`).join("")}</div>` : ph.length ? `<div class="rv-ph">${ph.slice(0, 6).map((u, i) => `<img src="${esc(u)}" alt="" loading="${i < 3 ? "eager" : "lazy"}" referrerpolicy="no-referrer">`).join("")}${ph.length > 6 ? `<span>+${ph.length - 6}</span>` : ""}</div>` : ""}
+    `<div class="rv-top">${ap.length ? `<div class="rv-ph">${ap.map((u, i) => `<figure><img data-photo tabindex="0" role="button" src="${esc(u)}" alt="Agrandir ta photo ${i + 1}"><figcaption>Photo ${i + 1}</figcaption></figure>`).join("")}</div>` : ph.length ? `<div class="rv-ph" data-photos="${esc(JSON.stringify(ph))}">${ph.slice(0, 6).map((u, i) => `<img data-photo tabindex="0" role="button" src="${esc(u)}" alt="Agrandir la photo ${i + 1}" loading="${i < 3 ? "eager" : "lazy"}" referrerpolicy="no-referrer">`).join("")}${ph.length > 6 ? `<span data-photo="6" tabindex="0" role="button" aria-label="Voir les ${ph.length} photos">+${ph.length - 6}</span>` : ""}</div>` : ""}
       <div class="rv-t"><b>${esc(r.titre || "Annonce")}</b><span>${esc([r.site, r.publieLe ? jourLabel(r.publieLe) : ""].filter(Boolean).join(" · "))}${ph.length && !ap.length ? " · " + plural(ph.length, "photo") : ""}</span></div></div>
     <p class="hint" style="margin:10px 0 4px">Vérifie chaque chiffre : décoche ce qui est faux, corrige si besoin. <span class="rv-l s-site">annonce</span> : donnée du site ; <span class="rv-l s-texte">texte</span> : lu dans la description.${r.ia ? ` <span class="rv-l s-ia">IA</span> : lu par l'IA, avec le passage cité. Ce qui est <span class="rv-l s-doute">estimé</span> ou <span class="rv-l s-doute">à vérifier</span> n'est pas coché.` : ""}</p>
     <div class="rv${r.ia ? " ia" : ""}">${ch.map(([k, lab, u]) => { const c = r.champs[k], note = c.src === "ia" ? revCite(k, c) : revNote(k, c, r); return `<div class="rv-r"><label class="rv-c"><input type="checkbox" data-rv-on="${k}"${revSur(c) ? " checked" : ""}><span>${esc(lab)}${note ? `<small>${esc(note)}</small>` : ""}</span></label><div class="rv-i">${revInput(k, c)}${u ? `<span class="u">${esc(u)}</span>` : ""}</div><span class="rv-l s-${c.src}${revSur(c) ? "" : " s-doute"}">${revTag(c)}</span></div>`; }).join("")}</div>
@@ -3768,7 +3822,7 @@ function recevoirPartage(d) {
   let r = null; try { r = simuler(s); } catch (e) {}
   const ok = r && !r.manque.length, cf = ok ? r.Y[Math.min(r.H, r.s.anneeRef) - 1].cf / 12 : null, ph = s.annonce && s.annonce.photos[0];
   REV_PART = s;
-  openModal(mHead("Une simulation partagée avec toi") + `<div class="rv-top">${ph ? `<div class="rv-ph"><img src="${esc(ph)}" alt="" referrerpolicy="no-referrer"></div>` : ""}<div class="rv-t"><b>${esc(s.name)}</b><span>${esc([s.ville, eur(r ? r.s.prixAffiche + (r.agence || 0) : s.prix), s.loyer != null ? "loué " + eur(s.loyer) + " / mois" : ""].filter(Boolean).join(" · "))}</span></div></div>
+  openModal(mHead("Une simulation partagée avec toi") + `<div class="rv-top">${ph ? `<div class="rv-ph" data-photos="${esc(JSON.stringify(s.annonce.photos))}"><img data-photo tabindex="0" role="button" src="${esc(ph)}" alt="Agrandir la photo" referrerpolicy="no-referrer"></div>` : ""}<div class="rv-t"><b>${esc(s.name)}</b><span>${esc([s.ville, eur(r ? r.s.prixAffiche + (r.agence || 0) : s.prix), s.loyer != null ? "loué " + eur(s.loyer) + " / mois" : ""].filter(Boolean).join(" · "))}</span></div></div>
     ${ok ? `<div class="vd ${cf >= -0.5 ? "ok" : "ko"}" style="margin-top:12px"><b>${cf >= -0.5 ? "✔ Se paie tout seul" + (cf >= 0.5 ? " : +" + eur(cf) + " / mois" : "") : "Effort de " + eur(-cf) + " / mois"}</b><span>Après crédit, charges et impôts · rendement brut ${pct(r.k.brut, 1)}</span></div>` : ""}
     <p class="hint" style="margin-top:12px">Elle s'ajoute à tes simulations : tu peux la modifier sans toucher à celle de la personne qui te l'a envoyée.${PR.list[PR.dernier] ? " Ton profil emprunteur lui est associé." : ""}</p>
     <div class="ctas"><button type="button" class="btn primary" data-part-ok>Ajouter à mes simulations</button><button type="button" class="btn" data-part-non>Plus tard</button></div>`);
