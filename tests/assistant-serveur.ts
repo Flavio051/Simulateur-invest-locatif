@@ -1,6 +1,8 @@
 // Le vrai déroulé du serveur, avec une base en mémoire et une IA remplacée par des réponses écrites d'avance. Lancé par assistant.navigateur.js.
 import { traiter } from "../supabase/functions/assistant/traiter.ts";
 import { traiter as trouver } from "../supabase/functions/trouver-biens/traiter.ts";
+import { converser } from "../supabase/functions/assistant/modele.ts";
+import { gemini } from "../supabase/functions/_shared/ia-gemini.ts";
 import { memoire } from "./assistant-memoire.ts";
 
 // Annonces inventées pour les tests seulement : le vrai fournisseur n'est jamais appelé
@@ -43,6 +45,7 @@ Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) =>
     s.converser = async (e) => {
       await new Promise((ok) => setTimeout(ok, 400));
       if (mode === "panne") throw new Error("panne");
+      if (mode === "epuise") return converser(gemini({ cle: "essai", fetch: () => Promise.resolve(Response.json({ error: { details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }, { status: 429 })) }), e);
       return { brut: SCRIPT.find(([m]) => m.test(e.question))?.[1] ?? { parcours: null, reponse: "Je note.", choix: [], changements: [] }, modele: "essai", entree: 1, sortie: 1 };
     };
   }

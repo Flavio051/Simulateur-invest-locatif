@@ -3,14 +3,17 @@ import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { verifier } from "../_shared/annonce.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import type { AnnonceCatalogue } from "../_shared/catalogue.ts";
-import { type Entree, Illisible, type Sortie, TropLong } from "./modele.ts";
+import { type Conso, Epuise, Illisible, messageEpuise, type Sortie, TropLong } from "../_shared/ia.ts";
+import type { Entree } from "./modele.ts";
 
 export interface Reservation { ok: boolean; id?: string; reste?: number; motif?: string }
 export interface Services extends Porte {
   testeurs: string[];
   reserver(user: string): Promise<Reservation>;
-  terminer(id: string, statut: "ok" | "echec", s?: Omit<Sortie, "brut">): Promise<void>;
-  extraire(e: Entree): Promise<Sortie>;
+  terminer(id: string, statut: "ok" | "echec", s?: Conso): Promise<void>;
+  annuler(id: string): Promise<void>; // appel que le fournisseur n'a pas servi : il ne compte pour personne
+  testSeul: boolean; // conditions du fournisseur : comptes de test seulement
+  extraire: ((e: Entree) => Promise<Sortie>) | null; // null tant que la clé de l'IA n'est pas posée
   lireLien: ((lien: string) => Promise<AnnonceCatalogue | null>) | null;
 }
 
@@ -22,6 +25,8 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   const p = await passer(req, s, TAILLE_MAX, "Fichiers trop lourds : envoie moins de photos ou un PDF plus léger.");
   if (p instanceof Response) return p;
   const { user, corps: d, rep, err } = p, lireLien = s.lireLien && estTesteur(user, s.testeurs) ? s.lireLien : null;
+  if (!s.extraire) return err(503, "ia", "L'import avec l'IA n'est pas encore activé. Le copier-coller classique reste disponible.");
+  if (s.testSeul && !estTesteur(user, s.testeurs)) return err(403, "test", "L'import avec l'IA est en phase de test, réservé à quelques comptes. Le copier-coller classique reste disponible.");
 
   let texte = typeof d.texte === "string" ? d.texte.trim().slice(0, TEXTE_MAX) : "";
   const photos = (Array.isArray(d.photos) ? d.photos : []).slice(0, PHOTOS_MAX);
@@ -57,6 +62,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     await s.terminer(id, "ok", sortie);
     return rep(200, { ...r, annonce: annonce && { titre: annonce.titre, url: annonce.url, photos: annonce.photos, publieLe: annonce.publieLe, texte }, reste: res.reste });
   } catch (e) {
+    if (e instanceof Epuise) {
+      await s.annuler(id).catch(() => {});
+      return err(429, e.periode === "jour" ? "epuise" : "attente", messageEpuise(e) + (e.periode === "jour" ? " Ton texte est gardé sur cet appareil, et cette analyse n'est pas décomptée. Le copier-coller classique reste disponible." : ""));
+    }
     await s.terminer(id, "echec", e instanceof Illisible ? e.conso : undefined).catch(() => {});
     if (e instanceof TropLong) return err(413, "taille", "Ce PDF est trop long : garde seulement les pages de l'annonce.");
     if (e instanceof Illisible) return err(502, "illisible", "L'IA n'a pas pu lire cette annonce. Cette analyse n'est pas décomptée.");

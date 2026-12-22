@@ -42,9 +42,9 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await p.click("[data-rv-ok]"); assert.strictEqual(await p.locator("[data-act=ann-sources]").count(), 0);
       assert.deepStrictEqual(erreurs, []); assert.deepStrictEqual(envois, []); await ctx.close(); console.log("ok  non configuré : simulateur inchangé");
     }
-    { // Vrai config.js, phase de test : ?test=1 affiche la recherche seule et s'en souvient, ?test=0 la masque
+    { // Vrai config.js, phase de test : ?test=1 affiche la recherche et l'import IA, et s'en souvient, ?test=0 la masque
       const { p, erreurs, ctx } = await ouvrir(false, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const vus = async () => { await p.evaluate(() => document.querySelector("#btn-imp").click()); return [await p.locator("#dialog [data-tr-ouvrir]").count(), await p.locator("#dialog [data-ia-ouvrir]").count()]; };
-      await p.goto(U + "?test=1"); assert.deepStrictEqual(await vus(), [1, 0]); await p.goto(U); assert.deepStrictEqual(await vus(), [1, 0]);
+      await p.goto(U + "?test=1"); assert.deepStrictEqual(await vus(), [1, 1]); await p.goto(U); assert.deepStrictEqual(await vus(), [1, 1]);
       await p.goto(U + "?test=0"); assert.deepStrictEqual(await vus(), [0, 0]); await p.goto(U); assert.deepStrictEqual(await vus(), [0, 0]);
       assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  phase de test : affichée et masquée par l'adresse");
     }

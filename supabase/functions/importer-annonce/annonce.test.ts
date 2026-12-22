@@ -5,7 +5,9 @@ import { verifier } from "../_shared/annonce.ts";
 import { nombresDans } from "../_shared/nombres.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { lireLien } from "../_shared/catalogue.ts";
-import { extraire, Illisible, type Sortie } from "./modele.ts";
+import { anthropic } from "../_shared/ia-anthropic.ts";
+import { Illisible, type Sortie } from "../_shared/ia.ts";
+import { extraire } from "./modele.ts";
 import { type Services, traiter } from "./traiter.ts";
 
 const T = "Appartement 3 pièces 62 m² - Nantes (44000)\n215 000 €\nHonoraires : 7,5 % TTC à la charge de l'acquéreur.\nCharges : 110 € par mois. Taxe foncière : 980 € par an. DPE E.";
@@ -97,13 +99,13 @@ Deno.test("requête envoyée à Claude", async () => {
     corps = JSON.parse(String(o!.body)); beta = new Headers(o!.headers).get("anthropic-beta") || "";
     return await Promise.resolve(Response.json({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", stop_reason: stop, content: [{ type: "text", text: JSON.stringify({ champs: [], observations: [] }) }], usage: { input_tokens: 10, output_tokens: 5 } }));
   } });
-  const s = await extraire(client, "claude-opus-5-6", { texte: T, photos: [{ type: "image/jpeg", data: "AAAA" }], pdf: "JVBERi0=" });
+  const s = await extraire(anthropic(client, "claude-opus-5-6"), { texte: T, photos: [{ type: "image/jpeg", data: "AAAA" }], pdf: "JVBERi0=" });
   assert.deepEqual(s.brut, { champs: [], observations: [] }); assert.equal(s.entree, 10);
   assert.deepEqual(corps.messages[0].content.map((x: { type: string }) => x.type), ["document", "image", "text"]);
   assert.equal(corps.output_config.format.type, "json_schema"); assert.equal(corps.fallbacks, "default"); assert.match(beta, /server-side-fallback-2026-07-01/);
   assert.equal(corps.thinking, undefined); assert.equal(corps.tool_choice, undefined);
   stop = "refusal";
-  await assert.rejects(extraire(client, "claude-opus-5-6", { texte: T, photos: [], pdf: null }), (e) => e instanceof Illisible && e.conso.entree === 10 && e.conso.sortie === 5);
+  await assert.rejects(extraire(anthropic(client, "claude-opus-5-6"), { texte: T, photos: [], pdf: null }), (e) => e instanceof Illisible && e.conso.entree === 10 && e.conso.sortie === 5);
 });
 
 function banc(o: Partial<Services> = {}) {
@@ -112,6 +114,7 @@ function banc(o: Partial<Services> = {}) {
     origines: ["https://site.test"], utilisateur: (t) => Promise.resolve(t === "bon" ? { id: "u1", email: "Test@exemple.fr" } : null), testeurs: ["test@exemple.fr"],
     reserver: () => { j.push("reserver"); return Promise.resolve({ ok: true, id: "a1", reste: 2 }); },
     terminer: (_, st, s) => { j.push(st + (st === "echec" && s ? ":" + s.entree : "")); return Promise.resolve(); },
+    annuler: () => { j.push("annule"); return Promise.resolve(); }, testSeul: false,
     extraire: (e) => { j.push("ia:" + e.texte); return Promise.resolve({ brut: { champs: [c("surface", "62", "62 m²")], observations: [] }, modele: "m", entree: 1, sortie: 1 } as Sortie); },
     lireLien: null, ...o,
   };

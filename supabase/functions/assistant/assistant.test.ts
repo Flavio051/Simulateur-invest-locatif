@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
 import { bilan, controler, type Criteres, type Parcours, saisir, valeurDe } from "../_shared/projet.ts";
-import { converser, Illisible } from "./modele.ts";
+import { anthropic } from "../_shared/ia-anthropic.ts";
+import { Illisible } from "../_shared/ia.ts";
+import { converser } from "./modele.ts";
 import { memoire } from "../../../tests/assistant-memoire.ts";
 import { type Services, traiter } from "./traiter.ts";
 
@@ -129,8 +131,9 @@ Deno.test("appel au modèle : forme de la demande et arrêts anormaux", async ()
     return Promise.resolve(new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", content: [{ type: "text", text }], stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }), { headers: { "content-type": "application/json" } }));
   } });
   const e = { parcours: null, criteres: { zones: crit("Reims") }, bilan: bilan(null, {}), messages: [], question: "Bonjour", date: J };
-  assert.deepEqual((await converser(rep("end_turn", JSON.stringify(IA)), "claude-opus-5-6", e)).brut, IA);
+  assert.deepEqual((await converser(anthropic(rep("end_turn", JSON.stringify(IA)), "claude-opus-5-6"), e)).brut, IA);
   assert.deepEqual(corps.messages.map((m: { role: string }) => m.role), ["user", "assistant", "user"]);
   assert.match(corps.messages[2].content[0].text, /"zones":\{"valeur":"Reims"/); assert.equal(corps.thinking, undefined);
-  for (const [stop, t] of [["schema_enforcement_failed", "{}"], ["max_tokens", "{"], ["refusal", ""], ["end_turn", "{"]]) await assert.rejects(converser(rep(stop, t), "claude-opus-5-6", e), Illisible);
+  assert.deepEqual([corps.system[0], corps.messages[1].content[0], corps.messages[2].content[0]].map((b) => b.cache_control?.type), ["ephemeral", "ephemeral", undefined]);
+  for (const [stop, t] of [["schema_enforcement_failed", "{}"], ["max_tokens", "{"], ["refusal", ""], ["end_turn", "{"]]) await assert.rejects(converser(anthropic(rep(stop, t), "claude-opus-5-6"), e), Illisible);
 });

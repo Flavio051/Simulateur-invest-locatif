@@ -14,7 +14,7 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
   const appareil = async (monde, o = {}) => {
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, mode: o.mode || "", erreurs: [], appels: [] };
     p.on("pageerror", e => A.erreurs.push(e.message));
-    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:true,assistantActif:${!o.sans}}` }));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:true,assistantActif:${!o.sans},fournisseurIA:"Google (Gemini)"}` }));
     await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
     await ctx.route("https://projet.supabase.co/**", async r => {
       const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, u = new URL(q.url());
@@ -72,6 +72,11 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
     (async () => { // Téléphone : conversation et résumé en deux onglets, menu
       const A = await appareil("deux", TEL), { p } = A; await A.photo("tel-accueil-site"); await p.click("#m-menu"); await p.click(".mlist [data-as-ouvrir]"); await p.waitForSelector(".as"); await A.photo("tel-1");
       await p.tap("[data-as-choix='Je veux acheter pour y habiter']"); await p.waitForFunction(() => /quel secteur/.test(document.querySelector(".as-fil").textContent)); await A.dire("Une maison à Reims ou Tinqueux, 250 k€ maximum, nous sommes quatre"); await A.photo("tel-2");
+      assert.match(await p.textContent(".as-conv > .hint"), /par Google \(Gemini\)/);
+      // Quota gratuit épuisé : message clair, et tout est retrouvé après avoir fermé la page
+      A.mode = "epuise"; await A.dire("Avec un garage si possible"); assert.match(await p.textContent(".as-m.err"), /quota gratuit de l'IA est épuisé.*vers 9\sh/); assert.strictEqual(await p.locator("[data-as-renvoi]").count(), 0); await A.photo("tel-quota-epuise");
+      A.mode = ""; await p.reload(); await A.ouvrir(); assert.strictEqual(await p.inputValue("#as-texte"), "Avec un garage si possible"); assert.strictEqual(await p.locator(".as-m.moi").count(), 2); assert.match(await A.critere("zones").textContent(), /Reims/);
+      await p.tap("[data-as-form] button"); await p.waitForFunction(() => document.querySelectorAll(".as-m.moi").length === 3 && !document.querySelector(".as-attend")); assert.strictEqual(await p.evaluate(() => localStorage.getItem("bilan-locatif-assistant-message")), null);
       assert.ok(!await p.isVisible(".as-resume")); await p.tap("[data-as-onglet=resume]"); assert.ok(await p.isVisible(".as-resume")); assert.ok(!await p.isVisible(".as-conv")); await A.photo("tel-resume");
       await p.selectOption("#as-parcours", "locatif"); await p.waitForSelector("[data-as-modifier=rendement_min]"); assert.strictEqual(await p.locator("[data-as-modifier=foyer]").count(), 0); await A.fin(); console.log("ok  téléphone");
     })(),
