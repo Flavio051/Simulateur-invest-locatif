@@ -25,7 +25,7 @@ function contenu(d) {
 async function ecran(s) {
   B.openModal(B.mHead(TITRE) + `<p class="hint" style="margin-top:0">Connecté : ${esc(s.user.email || "")}</p><div id="cp-formule"><p class="hint">Chargement…</p></div>
     <p class="msg ia-msg" aria-live="polite"></p>
-    <div class="ctas"><button type="button" class="btn" data-cp-tout>Télécharger toutes mes données</button>${C.ecrans.cloud ? `<button type="button" class="btn" data-cl-ouvrir>Sauvegarde et suppression du compte</button>` : ""}</div>`);
+    <div class="ctas"><button type="button" class="btn" data-cp-tout>Télécharger toutes mes données</button>${C.ecrans.alertes ? `<button type="button" class="btn" data-al-ouvrir>Mes alertes</button>` : ""}${C.ecrans.cloud ? `<button type="button" class="btn" data-cl-ouvrir>Sauvegarde et suppression du compte</button>` : ""}</div>`);
   const z = $("#cp-formule");
   try { const { data, error } = await (await C.charger()).rpc("mon_compte"); if (error || !data) throw error; z.innerHTML = contenu(data); }
   catch (e) { z.innerHTML = `<p class="hint">Ta formule ne peut pas être affichée pour l'instant. Vérifie ta connexion et réessaie.</p>`; }
