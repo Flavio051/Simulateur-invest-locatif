@@ -124,7 +124,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - `espace.js` affiche ; les données et les actions restent dans `assistant.js`, qui signale chaque changement par l'événement `bilan-assistant`. Le site rouvre la dernière page utilisée sur l'appareil.
 - Ouvrir la page ne lance jamais de recherche : elle utiliserait le quota d'annonces. Les favoris sont relus chez le fournisseur.
 - « Analyses récentes » demande `supabase/migrations/20261222231000_analyses.sql`. La table garde la référence du bien, son type, sa ville et les chiffres calculés, pour les 20 dernières analyses de chaque projet. Ni texte ni photo d'annonce.
-- Emplacement pour les alertes : `<section data-espace-alertes data-projet="…">`, vide donc masqué. À chaque affichage, la page envoie l'événement `bilan-espace` avec `{ projet, zone }`.
+- Emplacement pour les alertes : `<section data-espace-alertes data-projet="…">`, vide donc masqué. À l'ouverture, et quand le projet ou le lieu change, la page envoie l'événement `bilan-espace` avec `{ projet, zone }`.
 - Ordre de mise en ligne : les deux migrations, puis `trouver-biens` et `assistant`, puis le site.
 
 ### Biens recommandés

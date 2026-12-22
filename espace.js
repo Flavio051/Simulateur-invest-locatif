@@ -5,7 +5,7 @@
 const B = racine.BilanLocatif, C = racine.BilanCompte, A = racine.BilanAssistant;
 if (!B || !C || !A) return;
 const { esc } = B, PAGE = "bilan-locatif-page", corps = document.body, $ = s => zone.querySelector(s), nf = (v, n) => B.nf(n || 0).format(v), maj = t => t ? t[0].toUpperCase() + t.slice(1) : "";
-let etat = "vide", souci = "", brouillon = "", message = ""; // etat : vide, charge, connexion, erreur, pret
+let etat = "vide", souci = "", brouillon = "", message = "", annonce = ""; // annonce : dernier projet signalé aux alertes ; etat : vide, charge, connexion, erreur, pret
 
 const style = document.createElement("style");
 style.textContent = `
@@ -75,7 +75,7 @@ function page(oui, debut) {
   for (const b of bas.querySelectorAll("[data-vue]")) if (!oui && b.dataset.vue === corps.dataset.vue) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   if (debut && !oui) return;
   try { oui ? localStorage.setItem(PAGE, "espace") : localStorage.removeItem(PAGE); } catch (e) {}
-  scrollTo(0, 0); if (oui) charger(); else dispatchEvent(new Event("resize"));
+  scrollTo(0, 0); annonce = ""; if (oui) charger(); else dispatchEvent(new Event("resize"));
 }
 async function charger(projet) {
   if (etat === "charge") return; if (A.etat() && !projet) { etat = "pret"; return dessiner(); }
@@ -101,7 +101,7 @@ function dessiner() {
   if (garde && garde.dataset.projet === P.id) $("[data-espace-alertes]").replaceWith(garde); // contenu rempli par une autre partie du site
   const t = $("#es-texte"); if (t) { t.value = brouillon; if (actif) { t.focus(); t.setSelectionRange(actif[0], actif[1]); } }
   if (focus && $(focus)) $(focus).focus({ preventScroll: true });
-  const z = P.criteres.zones; racine.dispatchEvent(new CustomEvent("bilan-espace", { detail: { projet: P.id, zone: z ? z.valeur : "" } }));
+  const z = P.criteres.zones ? P.criteres.zones.valeur : ""; if (annonce !== P.id + z) { annonce = P.id + z; racine.dispatchEvent(new CustomEvent("bilan-espace", { detail: { projet: P.id, zone: z } })); }
 }
 function assistant(E) {
   const M = E.messages, der = M.filter(m => m.auteur === "assistant").pop(), occupe = A.enCours().message, choix = occupe ? [] : !M.length ? (E.projet.parcours ? [] : A.departs) : M[M.length - 1].auteur === "assistant" ? der.choix || [] : [];
