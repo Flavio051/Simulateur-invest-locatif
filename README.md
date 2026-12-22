@@ -31,6 +31,12 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 - Tests du serveur : `deno test --allow-env` dans `supabase/functions/importer-annonce` et `supabase/functions/trouver-biens` ; `node tests/catalogue.test.js`
 - Parcours dans un navigateur : `node tests/import-ia.navigateur.js`
 
+## Assistant immobilier (en test)
+
+`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Deux parcours pour l'instant : investissement locatif et résidence principale. L'assistant ne cherche pas d'annonces et ne calcule rien. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
+`node tests/moteur.test.js` vérifie que le moteur de calcul donne toujours les mêmes résultats sur 21 cas enregistrés.
+
 ## Sauvegarde en ligne (facultative, en test)
 
 `cloud.js` garde les simulations dans le compte de la personne et les retrouve sur ses autres appareils, sans jamais écraser une modification. Le navigateur garde toujours sa copie. Fonctionnement, limites et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).

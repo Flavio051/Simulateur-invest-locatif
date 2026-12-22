@@ -4127,7 +4127,8 @@ $("#m-secnav").addEventListener("click", e => {
 });
 function openMenu() {
   const it = (mm, ic, t, d) => `<button type="button" data-mm="${mm}"><svg aria-hidden="true"><use href="#i-${ic}"/></svg><span><b>${t}</b><small>${d}</small></span></button>`;
-  openModal(mHead("Menu") + `<div class="mlist">` + it("imp", "bolt", "Importer une annonce", "Colle l'annonce : prix, surface, DPE, charges et photos remplis pour toi") + it("new", "plus", "Nouvelle simulation", "Repartir de zéro : la surface, le prix et le loyer suffisent") + it("dup", "copy", "Dupliquer celle-ci", "Tester une variante sans toucher à l'originale") +
+  const assistant = window.BilanAssistant ? it("", "pen", "Assistant immobilier", "Décris ton projet à l'IA, qui le garde en mémoire").replace('data-mm=""', "data-as-ouvrir") : "";
+  openModal(mHead("Menu") + `<div class="mlist">` + assistant + it("imp", "bolt", "Importer une annonce", "Colle l'annonce : prix, surface, DPE, charges et photos remplis pour toi") + it("new", "plus", "Nouvelle simulation", "Repartir de zéro : la surface, le prix et le loyer suffisent") + it("dup", "copy", "Dupliquer celle-ci", "Tester une variante sans toucher à l'originale") +
     it("sims", "list", "Mes simulations", "Ouvrir, supprimer, exporter vers un autre appareil") + it("cmp", "chart", "Comparer mes biens", "Toutes tes simulations côte à côte, triées") + it("share", "share", "Partager", "Un lien vers cette simulation, sans compte") + (TOP ? it("print", "print", "Imprimer un rapport", "Dossier pour la banque ou bilan à partager, en PDF") : "") +
     `<label class="sw" for="mm-theme"><span><svg aria-hidden="true"><use href="#i-moon"/></svg>Thème sombre</span><input type="checkbox" role="switch" id="mm-theme" data-mm-theme${isDark() ? " checked" : ""}></label></div>`);
 }
@@ -4189,12 +4190,13 @@ const donnees = {
     if ($("#sims")) $("#sims").innerHTML = simList();
   }
 };
-// Ce dont ia.js et cloud.js ont besoin : l'écran de vérification, la fenêtre et les données enregistrées, pas le moteur de calcul
+// Ce dont ia.js, cloud.js et assistant.js ont besoin : l'écran de vérification, la fenêtre et les données enregistrées, pas le moteur de calcul
 window.BilanLocatif = { donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
 })();
 </script>
 <script src="ia.js"></script>
 <script src="cloud.js"></script>
+<script src="assistant.js"></script>
 
 </body>
 </html>
