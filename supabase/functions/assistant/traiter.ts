@@ -2,6 +2,7 @@
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
+import { lireBiens, pourIA, sansChiffreInvente } from "../_shared/etude.ts";
 import type { Entree, Message } from "./modele.ts";
 
 export interface Projet { id: string; parcours: Parcours | null; criteres: Criteres; modifie_le: string }
@@ -77,17 +78,24 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     const question = typeof d.texte === "string" ? d.texte.trim() : "";
     if (!question) return err(400, "vide", "Écrivez votre message.");
     if (question.length > MESSAGE_MAX) return err(413, "taille", `Message trop long : ${MESSAGE_MAX} caractères au plus.`);
+    const biens = lireBiens(d.biens);
+    if (!biens) return err(400, "biens", "Ce bien n'a pas pu être transmis à l'assistant. Rouvrez son analyse et réessayez.");
     if (!s.converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
     const messages = (await s.messages(user.id, p.id)).slice(-MEMOIRE);
     const res = await s.reserver(user.id);
     if (!res.ok || !res.id) return err(429, res.motif || "quota", "La limite de messages du jour est atteinte. Vous pouvez continuer à remplir le résumé à la main.");
     let conso: Conso | undefined;
     try {
-      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date });
+      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens });
       conso = { modele: sortie.modele, entree: sortie.entree, sortie: sortie.sortie };
       const b = (sortie.brut && typeof sortie.brut === "object" ? sortie.brut : {}) as Record<string, unknown>;
-      const reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 4000) : "";
+      let reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 4000) : "";
       if (!reponse) throw new Illisible("vide", conso);
+      if (biens.length) {
+        const v = sansChiffreInvente(reponse, [JSON.stringify(pourIA(biens)), Object.values(p.criteres).map((c) => c.valeur).join(" ; "), question, ...messages.filter((m) => m.auteur === "personne").map((m) => m.texte)]);
+        if (v.retirees) console.warn("assistant : phrases retirées,", v.retirees);
+        reponse = !v.retirees ? reponse : (v.texte ? v.texte + "\n\n" : "") + "J'ai retiré une partie de ma réponse : elle citait un chiffre absent des calculs. Les chiffres vérifiés sont dans l'analyse du bien.";
+      }
       const parcours = estParcours(b.parcours) ? b.parcours : null;
       const ch = controler(b.changements, question, parcours ?? p.parcours, p.criteres, date);
       const choix = (Array.isArray(b.choix) ? b.choix : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 60)).slice(0, 5);

@@ -4,6 +4,7 @@ import { traiter as trouver } from "../supabase/functions/trouver-biens/traiter.
 import { converser } from "../supabase/functions/assistant/modele.ts";
 import { gemini } from "../supabase/functions/_shared/ia-gemini.ts";
 import { memoire } from "./assistant-memoire.ts";
+import { suivisMemoire } from "./suivis-memoire.ts";
 
 // Annonces inventées pour les tests seulement : le vrai fournisseur n'est jamais appelé
 const PHOTO = (c: string) => `https://photos.test/${c}.svg`, il = (j: number) => new Date(Date.now() - j * 864e5).toISOString();
@@ -25,21 +26,23 @@ const fournisseur = (async (u: string) => {
 
 const p = (champ: string, valeur: string | null, citation = "", importance = "important") => ({ champ, valeur, citation, importance });
 const SCRIPT: Array<[RegExp, unknown]> = [
+  [/bonne affaire/, { parcours: null, reponse: "Le prix affiché de 239 000 € reste dans votre budget. Le quartier se vend à 3 100 € le m². Relevez les loyers voisins avant de décider.", choix: ["Que vérifier en visite ?"], changements: [] }],
+  [/conseillez/, { parcours: null, reponse: "Le bien A demande moins de travaux. Comparez les loyers du quartier avant de choisir.", choix: [], changements: [] }],
   [/y habiter/, { parcours: "residence", reponse: "Très bien. Dans quel secteur cherchez-vous ?", choix: [], changements: [p("objectif", "Acheter pour y habiter", "acheter pour y habiter")] }],
   [/Reims/, { parcours: null, reponse: "C'est noté. Combien de chambres vous faut-il : 3 vous conviendrait ?", choix: ["Oui, 3 chambres", "2 chambres", "4 chambres"],
     changements: [p("zones", "Reims, Tinqueux", "à Reims ou Tinqueux", "indispensable"), p("budget_max", "250000", "250 k€ maximum", "indispensable"), p("type_bien", "Maison", "une maison", "indispensable"), p("foyer", "2 adultes et 2 enfants", "nous sommes quatre")] }],
   [/3 chambres/, { parcours: null, reponse: "Parfait, l'essentiel est là. Un <b>jardin</b> est-il important pour vous ?", choix: ["Indispensable", "Si possible", "Non"], changements: [p("chambres_min", "3", "3 chambres", "indispensable"), p("pieces_min", "4")] }],
   [/finalement/, { parcours: null, reponse: "Entendu.", choix: [], changements: [p("type_bien", "Appartement", "un duplex")] }],
 ];
-const mondes = new Map<string, ReturnType<typeof memoire>>();
+const mondes = new Map<string, ReturnType<typeof memoire>>(), suivis = new Map<string, ReturnType<typeof suivisMemoire>>();
 Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) => {
   const u = new URL(req.url), cle = u.searchParams.get("monde") || "", mode = u.searchParams.get("mode");
-  if (!mondes.has(cle)) mondes.set(cle, memoire());
+  if (!mondes.has(cle)) { mondes.set(cle, memoire()); suivis.set(cle, suivisMemoire()); }
   const s = { ...mondes.get(cle)! };
   const compte = { id: "a", email: mode === "refuse" ? "inconnu@exemple.fr" : "a@exemple.fr" };
   s.origines = [req.headers.get("origin") || ""];
   s.utilisateur = () => Promise.resolve(compte);
-  if (u.pathname === "/trouver-biens") return trouver(req, { origines: s.origines, testeurs: s.testeurs, utilisateur: s.utilisateur, cle: mode === "sans-cle" ? "" : "essai", appel: fournisseur, projet: async (x, id) => (await s.projets(x)).find((p) => p.id === id) ?? null });
+  if (u.pathname === "/trouver-biens") return trouver(req, { origines: s.origines, testeurs: s.testeurs, utilisateur: s.utilisateur, cle: mode === "sans-cle" ? "" : "essai", appel: fournisseur, ...suivis.get(cle)!, projet: async (x, id) => (await s.projets(x)).find((p) => p.id === id) ?? null });
   if (mode === "quota") s.reserver = () => Promise.resolve({ ok: false, motif: "quota" });
   if (mode !== "sans-ia") {
     s.converser = async (e) => {

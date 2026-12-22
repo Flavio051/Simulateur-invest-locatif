@@ -106,7 +106,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - Installe le serveur avant de mettre le site en ligne : sinon le bouton ouvre un message d'erreur.
 - Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
 - L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
-- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Jamais les simulations ni les profils emprunteurs.
+- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Jamais les simulations ni les profils emprunteurs.
 - Terrain, local professionnel et autres projets : l'assistant note le lieu, le budget, le type de bien et la surface, et dit que ce parcours n'est pas prêt. Ni questions propres, ni recherche de biens.
 - La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
@@ -114,7 +114,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 
 ### Biens recommandés
 
-- La fonction `trouver-biens` reçoit le numéro du projet, relit ses critères dans la base et interroge Regroupe Immo. Aucune table en plus, et rien n'est enregistré. Il faut redéployer `trouver-biens` (et `assistant`, dont les consignes citent le bouton) avant le site.
+- La fonction `trouver-biens` reçoit le numéro du projet, relit ses critères dans la base et interroge Regroupe Immo. Aucune annonce n'est enregistrée. Il faut redéployer `trouver-biens` (et `assistant`, dont les consignes citent le bouton) avant le site.
 - `_shared/lieux.ts` traduit les lieux écrits librement avec le service public geo.api.gouv.fr. Un nom inconnu est signalé, jamais remplacé par un nom proche.
 - `_shared/recherche.ts` choisit les filtres : un critère indispensable filtre à sa valeur, un important à 10 % ou une pièce près, un souhaité compte seulement dans la note. Une autre source d'annonces se branche avec le type `Source`.
 - `_shared/note.ts` calcule la note : indispensable 3 points, important 2, souhaité 1 ; presque respecté (10 % ou une pièce près) compte pour moitié ; inconnu n'est pas compté ; « à éviter absolument » écarte le bien si l'annonce le prouve. Un critère déduit par l'IA attend sa confirmation.
@@ -122,15 +122,27 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 - Élargir demande un clic, ne change pas le projet, et les notes suivent toujours les critères de départ.
 - Une recherche lit au plus 20 annonces, même avec plusieurs lieux. Revenir sur l'écran ne relance rien.
 
+### Favoris et analyse d'un bien
+
+- Dans cet ordre : la table `supabase/migrations/20261222210000_biens_suivis.sql`, puis les fonctions `trouver-biens` et `assistant`, puis le site.
+- `biens_suivis` garde la référence du bien, la note personnelle et le loyer saisi. L'annonce est relue chez Regroupe Immo à chaque ouverture des favoris (20 par projet au plus) : une annonce déjà vue dans le mois n'est pas décomptée deux fois ([conditions](https://regroupe-immo.fr/conditions-api), article 7).
+- `analyse.js` prépare une simulation et appelle le moteur du simulateur, dans le navigateur. Il n'écrit aucun calcul financier. Mêmes réglages de départ que « Simuler ce bien », avec l'apport, le type de location et la gestion du projet s'ils sont confirmés.
+- Le loyer n'est jamais deviné : il vient de l'annonce ou de la personne. Sans loyer, seul le loyer d'équilibre est donné. Une résidence principale n'a ni loyer ni rendement.
+- « Classer par » change l'ordre dans chaque groupe, jamais la note. À note égale : moins de points faibles, puis prix au m². « Loyer nécessaire au m² » est le loyer d'équilibre du moteur, divisé par la surface.
+- `_shared/etude.ts` : l'IA reçoit ces chiffres et les écarts déjà calculés. Dans sa réponse, le serveur retire toute phrase qui cite un montant, un pourcentage ou une surface absents de ces données, et le dit. Une question à l'assistant est une seule demande à l'IA.
+- L'IA ne connaît ni les prix ni les loyers du quartier : elle ne peut pas dire si le prix est au niveau du marché.
+- Les conditions de Regroupe Immo (article 10) permettent qu'un assistant IA lise les données pour répondre à ses utilisateurs, si le fournisseur d'IA n'entraîne pas ses modèles avec. À revérifier avant l'ouverture au public et à chaque changement de fournisseur.
+
 ### Tests
 
 ```sh
 (cd supabase/functions/assistant && deno test --allow-env . ../_shared)
 (cd supabase/functions/trouver-biens && deno test --allow-env)
 node tests/moteur.test.js
+node tests/analyse.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
-psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f tests/assistant.sql
+psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f tests/assistant.sql
 ```
 
 ## Quotas
