@@ -22,7 +22,7 @@ const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches =
 /* La page « Votre projet immobilier » (espace.js) se redessine à chaque changement. */
 const signaler = () => racine.dispatchEvent(new Event("bilan-assistant"));
 let onglet = "resultats", charge = false, tri = "note";
-let E = null, vue = 0, attente = null, edition = "", cherche = false, panneau = "conversation", brouillon = "", regimes = false, souci = null, refuses = [];
+let E = null, vue = 0, attente = null, edition = "", cherche = false, panneau = "conversation", brouillon = "", souci = null, refuses = [];
 /* E : dernier état reçu du serveur ; vue : numéro de la fenêtre ouverte ; attente : message en cours d'envoi ; souci : { texte, renvoi } */
 
 const style = document.createElement("style");
@@ -67,7 +67,6 @@ style.textContent = `
 .as-et td{font-variant-numeric:tabular-nums}.as-et td b.non{color:var(--neg)}.as-et td b.oui{color:var(--pos)}
 .as-et .txt{margin:0;width:100%;min-width:0}
 .as-of{border-top:1px solid var(--line);padding:12px 0}.as-of h4{margin:0 0 3px;font-size:15px}.as-of p{margin:4px 0}.as-of ul{margin:6px 0;padding-left:20px;font-size:14px}.as-of summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
-.btn.as-regimes{display:inline-flex}
 .as-biens a{color:var(--accent-ink)}
 .as-conv,.as-resume{min-height:0;min-width:0;display:flex;flex-direction:column}
 .as-fil{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 6px 12px 0;overscroll-behavior:contain}
@@ -138,7 +137,7 @@ async function ouvrirEcran(s, projet) {
   B.openModal(B.mHead(TITRE) + `<p class="hint" data-as-charge>Ouverture de votre projet…</p>`, { large: true });
   try {
     const r = await serveur({ action: "ouvrir", projet: projet || undefined }); if (v !== vue || !$("[data-as-charge]")) return;
-    E = r; if (regimes) { regimes = false; delete sujets[E.projet.id]; parle[E.projet.id] = true; brouillon = "Pourquoi les régimes fiscaux donnent-ils des résultats différents ?"; } dessiner(); signaler();
+    E = r; dessiner(); signaler();
   } catch (e) {
     if (v !== vue || !$("[data-as-charge]")) return;
     B.openModal(B.mHead(TITRE) + `<p class="msg err">${esc(e.message)}</p><div class="ctas"><button type="button" class="btn primary" data-as-ouvrir>${e.code === "connexion" ? "Me reconnecter" : "Réessayer"}</button></div>`);
@@ -168,16 +167,15 @@ function fil() {
     + (choix.length ? `<div class="as-choix">${choix.map(c => `<button type="button" class="btn sm" data-as-choix="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : "");
   z.scrollTop = z.scrollHeight;
   const b = $("[data-as-form] button"); if (b) b.disabled = !!attente;
-  const q = $(".as-sujet"), S = sujets[E.projet.id], sim = simJointe(), vue1 = !S && !sim && simAffichee(); if (!q) return;
-  q.innerHTML = S || sim ? `<span>À propos de : <b>${esc((S ? S.map(nomBien) : []).concat(sim ? `votre simulation « ${sim.nom} »` : []).join(" et de "))}</b></span><button type="button" class="lnk" data-as-sujet>Ne plus en parler</button>`
-    : vue1 ? `<span>Votre simulation : <b>${esc(vue1.nom)}</b></span><button type="button" class="lnk" data-as-parler>En parler</button>` : "";
+  const q = $(".as-sujet"), S = sujets[E.projet.id], sim = simJointe(); if (!q) return;
+  q.innerHTML = S || sim ? `<span>À propos de : <b>${esc((S ? S.map(nomBien) : []).concat(sim ? `votre simulation « ${sim.nom} »` : []).join(" et de "))}</b></span><button type="button" class="lnk" data-as-sujet>Ne plus en parler</button>` : "";
 }
 /* La simulation réglée dans le simulateur : celle du bien dont on parle, reconnue à l'adresse de son annonce, ou celle affichée si la personne en parle. */
 const adresse = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/#.*$/, "").replace(/\/$/, "");
 const simDe = id => { const L = (fiches[id] && fiches[id].liens || []).map(l => adresse(l.url)).filter(Boolean); return L.length && B.simulations().find(x => L.includes(adresse(x.url))) || null; };
 const simAffichee = () => B.simulations().find(x => x.affichee && !B.moteur.simuler(x.s).manque.length) || null;
 const simJointe = () => { const S = sujets[E.projet.id]; return S ? S.length === 1 && loue() ? simDe(S[0]) : null : parle[E.projet.id] ? simAffichee() : null; };
-const PARLE_SIM = /simul|r[ée]gime|cash|\blmnp\b|\bsci\b|micro|fiscal|imp[ôo]t|rendement|\btri\b|mensualit/i; // sans bien choisi, ces mots parlent de la simulation affichée
+const PARLE_SIM = /simul|r[ée]gime|cash|\blmnp\b|\bsci\b|micro|fiscal|imp[ôo]t|rendement|rentab|enrichi|amorti|revente|plus-value|\btri\b|mensualit/i; // sans bien choisi, ces mots parlent de la simulation affichée
 
 const lisible = (k, v) => { const c = E.champs[k]; return c.genre === "choix" ? c.choix[v] || v : c.genre === "nombre" ? B.nf(2).format(v) + (c.unite ? " " + c.unite : "") : v; };
 const utile = k => { const c = E.champs[k], p = E.projet.parcours; return !!c && (c.pour ? c.pour.includes(p) : !(c.sauf || []).includes(p)); };
@@ -444,7 +442,7 @@ function etude(z) {
   const autres = []; for (const M of [favoris[P.id], recherches[P.id]]) for (const b of M && M.biens || []) if (b && !ids.includes(b.id) && !autres.some(x => x.id === b.id) && !(suivi(b.id) && suivi(b.id).statut === "ecarte")) autres.push(b);
   z.innerHTML = `<div class="ctas" style="margin-top:0"><button type="button" class="btn sm" data-as-fermer-etude>Retour aux biens</button></div><h3>${deux ? "Comparaison de deux biens" : "Analyse du bien"}</h3>
     ${L.map(({ id, a }) => `<div class="as-al"><b>${esc(nomBien(id))}.</b> ${esc(bref(a))}</div>${loc && loyerSim(id) && loyerSim(id) !== a.chiffres.loyer ? `<div class="as-al">Votre simulation de ce bien utilise un loyer de ${B.eur(loyerSim(id))}. <button type="button" class="btn sm" data-as-loyer-sim="${esc(id)}">Utiliser ce loyer</button></div>` : loc && loyerSim(id) ? `<p class="hint">Loyer repris de votre simulation de ce bien.</p>` : ""}`).join("")}
-    ${E.ia ? `<h3>Demander l'avis de l'assistant</h3><p class="hint">Il reçoit ces chiffres, les données officielles et votre projet, pas le texte de l'annonce ni les photos.</p><div class="as-choix">${(deux ? ["Lequel me conseillez-vous ?", "Quelles sont les différences importantes ?"] : vend() ? ["En quoi ce bien ressemble-t-il au mien ?", "Comment préparer ma vente ?"] : ["Est-ce une bonne affaire ?", ...(loc && L[0].a.sim ? ["Pourquoi les régimes fiscaux donnent-ils des résultats différents ?"] : []), "Quels sont les risques ?", "Que vérifier avant une visite ?", "Quels documents demander ?"]).map(q => `<button type="button" class="btn sm" data-as-demander="${esc(q)}"${attente ? " disabled" : ""}>${esc(q)}</button>`).join("")}</div>` : ""}
+    ${E.ia ? `<h3>Demander l'avis de l'assistant</h3><p class="hint">Il reçoit ces chiffres, les données officielles et votre projet, pas le texte de l'annonce ni les photos.</p><div class="as-choix">${(deux ? ["Lequel me conseillez-vous ?", "Quelles sont les différences importantes ?"] : vend() ? ["En quoi ce bien ressemble-t-il au mien ?", "Comment préparer ma vente ?"] : ["Est-ce une bonne affaire ?", "Quels sont les risques ?", "Que vérifier avant une visite ?", "Quels documents demander ?"]).map(q => `<button type="button" class="btn sm" data-as-demander="${esc(q)}"${attente ? " disabled" : ""}>${esc(q)}</button>`).join("")}</div>` : ""}
     <table class="as-et"><thead><tr><td></td>${L.map(({ id, b }) => `<th scope="col">${esc(b.titre)} ${B.dpeBadge(b.dpe)}</th>`).join("")}</tr></thead><tbody>${saisie}${loc ? LOCATIF.map(range).join("") : ""}${LIGNES.map(range).join("")}</tbody></table>
     ${loc ? `<p class="hint">Le loyer n'est jamais inventé : relevez deux ou trois annonces de location semblables dans le quartier. « Moins bien » : loyer 5 % plus bas et un mois vide de plus par an. « Mal » : loyer 10 % plus bas, deux mois vides de plus, charges et taux plus élevés.</p>` : ""}
     ${deux ? `<div class="ctas"><button type="button" class="btn sm" data-as-seul>Ne garder que le premier</button></div>` : autres.length ? `<h3><label for="as-comparer">Comparer avec un autre bien</label></h3><select class="selbox" id="as-comparer"><option value="">Choisir</option>${autres.map(b => `<option value="${esc(b.id)}">${esc(nomBien(b.id) + (b.surface ? `, ${B.nf(1).format(b.surface)} m²` : ""))}</option>`).join("")}</select>` : ""}
@@ -469,7 +467,6 @@ const ouvrir = () => C.avecCompte("assistant");
 document.addEventListener("click", async ev => {
   const c = s => ev.target.closest && ev.target.closest(s); let b;
   if (c("[data-as-ouvrir]")) return ouvrir();
-  if (c("[data-as-regimes]")) { regimes = true; return ouvrir(); } // la question est préparée, la personne l'envoie
   if (c("[data-as-retour]")) { vue++; dessiner(); $(".as-biens").scrollTop = POSITION[E.projet.id] || 0; return; }
   if (!c(".as")) return;
   if (c("[data-as-chercher]")) return chercher([]);
@@ -486,7 +483,6 @@ document.addEventListener("click", async ev => {
   if (c("[data-as-seul]")) return etudier(etudes[E.projet.id].slice(0, 1));
   if (b = c("[data-as-demander]")) return demander(b.dataset.asDemander);
   if (c("[data-as-sujet]")) { delete sujets[E.projet.id]; delete parle[E.projet.id]; return fil(); }
-  if (c("[data-as-parler]")) { parle[E.projet.id] = true; fil(); $("#as-texte").focus(); return; }
   if (b = c("[data-as-loyer-sim]")) return poserLoyer({ dataset: { asLoyer: b.dataset.asLoyerSim }, value: String(loyerSim(b.dataset.asLoyerSim)) });
   if (c("[data-as-suite]")) return chercher(recherches[E.projet.id].cles, true);
   if (b = c("[data-as-voir]")) return voir(b.dataset.asVoir);

@@ -721,7 +721,6 @@ textarea.code{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regula
   #report .rp-check li{break-inside:avoid;padding-left:14pt;position:relative;margin:0 0 4pt}
   #report .rp-check li::before{content:"";position:absolute;left:0;top:2pt;width:8pt;height:8pt;border:1px solid #7a8799;border-radius:2pt}
 }
-.as-regimes{display:none} /* affiché par assistant.js, quand l'assistant est actif */
 /* Import d'annonce : encadré, fiche du bien, vérification, bouton favori */
 .equi{display:grid;gap:8px;padding:16px 18px;border-radius:12px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line))}
 .equi-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
@@ -2899,7 +2898,7 @@ const VIEWS = {
     }
   },
   comparatif: {
-    build: () => `<div class="ana-h"><div><h2>Quel régime fiscal choisir ?</h2><p id="cp-p"></p></div><button type="button" class="btn sm as-regimes" data-as-regimes>Demander une explication</button></div>
+    build: () => `<div class="ana-h"><div><h2>Quel régime fiscal choisir ?</h2><p id="cp-p"></p></div></div>
       <div class="tbl-wrap cards" id="cp-t"></div>
       <figure class="fig" style="margin-top:14px"><figcaption>Impôt payé chaque année selon le régime</figcaption><div class="cv tall"><canvas id="c-cp" role="img" aria-label="Impôt par année et par régime"></canvas></div></figure>
       <p class="note">Le TRI et l'enrichissement tiennent compte de l'impôt sur la plus-value à la revente, y compris la réintégration des amortissements en LMNP et en Jeanbrun. « Conditions » : le régime exige des critères que ton projet ne remplit pas (par exemple Jeanbrun dans l'ancien sans 30 % de travaux). Jeanbrun impose aussi un loyer plafonné, souvent 15 % sous le marché, et 9 ans de location.</p>`,
