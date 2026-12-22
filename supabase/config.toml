@@ -8,6 +8,10 @@ import_map = "./functions/importer-annonce/deno.json"
 verify_jwt = true
 import_map = "./functions/trouver-biens/deno.json"
 
+[functions.veille]
+verify_jwt = false
+import_map = "./functions/veille/deno.json"
+
 [functions.assistant]
 verify_jwt = true
 import_map = "./functions/assistant/deno.json"

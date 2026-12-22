@@ -7,6 +7,9 @@ if (!POSTGREST || !SECRET || !SUPABASE_JS) { console.error("POSTGREST, SECRET et
 const U1 = "00000000-0000-0000-0000-000000000001", U2 = "00000000-0000-0000-0000-000000000002", b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jeton = (sub, role = "authenticated") => { const t = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub, role, exp: Math.floor(Date.now() / 1000) + 3600 }); return t + "." + createHmac("sha256", SECRET).update(t).digest("base64url"); };
 const base = async (user, q = "", o = {}) => { const r = await fetch(`${POSTGREST}/sauvegardes${q}`, Object.assign({ headers: { Authorization: "Bearer " + jeton(user), "Content-Type": "application/json" } }, o)); assert.ok(r.ok, r.status + ""); const t = await r.text(); return t ? JSON.parse(t) : null; };
+const BIEN = { id: "r1", titre: "T2 <i>centre</i>", type: "appartement", prix: 120000, surface: 40, pieces: 2, ville: "Reims", dpe: "D", description: "Calme.", texte: "T2", photos: [], liens: [], retire: false };
+const ecrire = async (table, corps) => { const r = await fetch(`${POSTGREST}/${table}`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify(corps) }); assert.ok(r.ok); return (await r.json())[0]; };
+const formule = async (id, jours) => { const r = await fetch(`${POSTGREST}/abonnements`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: U1, formule: id, fin: new Date(Date.now() + jours * 864e5).toISOString() }) }); assert.ok(r.ok, await r.text()); };
 const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 // La page servie donne en plus aux tests l'accès aux fonctions internes du simulateur
@@ -20,13 +23,14 @@ assert.notStrictEqual(page, source);
   const appareil = async (user, o = {}) => {
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, erreurs: [], appels: [], coupe: false, avant: null };
     p.on("pageerror", e => A.erreurs.push(e.message));
-    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans}}` }));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans},compteActif:true,alertesActif:${!!o.alertes}}` }));
     await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
     await ctx.route("https://geo.api.gouv.fr/**", r => r.abort());
     await ctx.route("https://projet.supabase.co/**", async r => {
       const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" }, u = new URL(q.url());
       if (A.coupe) return r.abort(); if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
       A.appels.push({ m: q.method(), u: u.pathname + u.search, corps: q.postData() });
+      if (/trouver-biens/.test(u.pathname)) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify({ bien: BIEN }) });
       if (!u.pathname.startsWith("/rest/v1")) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
       if (A.avant && await A.avant(q.method())) A.avant = null;
       const H = Object.fromEntries(["authorization", "content-type", "accept", "prefer"].filter(k => q.headers()[k]).map(k => [k, q.headers()[k]]));
@@ -53,7 +57,7 @@ assert.notStrictEqual(page, source);
   const vide = () => Promise.all([U1, U2].map(u => base(u, "?genre=neq.x", { method: "DELETE" })));
   const ecrits = A => A.appels.filter(x => /sauvegardes/.test(x.u) && x.m !== "GET");
   try {
-    await vide();
+    await vide(); await formule("premium", 30);
     { // Désactivée, ou pas encore activée : rien ne part
       const Z = await appareil(U1, { sans: true }); await Z.p.evaluate(() => T.openSims()); assert.strictEqual(await Z.p.locator("[data-cl-ouvrir]").count(), 0); await Z.fin();
       const A = await appareil(U1); await A.nouvelle("Lyon", 150000); await A.p.waitForTimeout(3600); assert.deepStrictEqual(A.appels, []); await A.fin(); console.log("ok  rien n'est envoyé avant l'activation");
@@ -104,12 +108,34 @@ assert.notStrictEqual(page, source);
       }
       const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cl-telecharger]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.ok(j.sims.some(s => s.name === "Lyon")); await A.fermer(); await B.fermer(); console.log("ok  écrans et téléchargement");
     }
+    { // Mon compte : formule, consommation et toutes les données. L'abonnement est terminé : rien n'est perdu
+      await formule("premium", -1);
+      for (const [n, X] of [["ordi", A], ["tel", B]]) {
+        await X.p.evaluate(() => T.openSims()); await X.p.click("[data-cl-ouvrir]"); await X.p.click("[data-cp-ouvrir]"); await X.p.waitForSelector("#cp-formule .list"); assert.match(await X.p.textContent("#cp-formule"), /Formule Gratuit.*Simulations sauvegardées en ligne3 sur 3/s);
+        await X.p.click(".cp-d summary"); if (cap) await X.p.screenshot({ path: `${cap}/compte-${n}.png` }); assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cp-tout]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.strictEqual(j.sauvegardes.filter(x => x.contenu).length, 3); assert.deepStrictEqual(j.messages, []); assert.ok(!JSON.stringify(j).includes(U2)); await A.fermer(); await B.fermer();
+      await A.nouvelle("De trop", 5); await A.sync(); await A.ecran(); assert.match(await A.p.textContent("[data-cl-etat]"), /limite de ta formule/); await A.fermer(); assert.strictEqual((await A.sims())["De trop"], 5); await A.supprimer("De trop"); await A.sync(); console.log("ok  mon compte, et limite de la formule");
+    }
     { // Autre compte sur le même appareil : rien n'est envoyé ni mélangé sans nouvelle activation
       const n = (await base(U1)).length; await B.compte(U2); await B.sync(); assert.strictEqual((await base(U2)).length, 0); await B.ecran(); assert.strictEqual(await B.p.locator("[data-cl-active]").count(), 1); if (cap) await B.p.screenshot({ path: `${cap}/cloud-tel-activation.png` }); assert.strictEqual((await base(U1)).length, n); await B.fermer(); await B.compte(U1); await B.sync(); console.log("ok  changement de compte");
     }
     { // Tout effacer en ligne : les appareils gardent tout, et ne renvoient rien
       const a = await A.sims(), b = await B.sims(); await A.ecran(); await A.p.click(".cl-d summary"); await A.p.click("[data-cl-effacer]"); await A.p.click("#dialog .btn.danger:has-text('Oui')"); await A.p.waitForFunction(() => /sont effacées/.test(document.querySelector(".ia-msg").textContent)); await A.fermer();
       await A.sync(); await B.sync(); assert.strictEqual((await base(U1)).length, 0); assert.deepStrictEqual(await A.sims(), a); assert.deepStrictEqual(await B.sims(), b); assert.strictEqual((await B.etat()).actif, false); console.log("ok  tout effacer en ligne");
+    }
+    { // Alertes : création, réglages, biens trouvés ; dans la fenêtre et dans l'espace projet
+      await formule("premium", 30); const c = v => ({ valeur: v, importance: "important", origine: "saisi", date: "" }), P = await ecrire("projets", { user_id: U1, parcours: "locatif", criteres: { zones: c("Reims <b>"), type_bien: c("appartement") } });
+      const X = await appareil(U1, { ...TEL, alertes: true }), zone = "[data-espace-alertes]";
+      await X.p.evaluate(id => { const s = document.createElement("section"); s.dataset.espaceAlertes = ""; s.dataset.projet = id; document.body.prepend(s); dispatchEvent(new CustomEvent("bilan-espace", { detail: { projet: id } })); }, P.id);
+      await X.p.click(`${zone} [data-al-creer]`); await X.p.waitForSelector(`${zone} [data-al-note]`); assert.match(await X.p.textContent(zone), /n'a pas encore eu lieu.*Aucun nouveau bien/s);
+      const lire = () => X.p.evaluate(async () => (await (await BilanCompte.charger()).from("alertes").select("*")).data), [A1] = await lire(); await ecrire("correspondances", [{ alerte_id: A1.id, user_id: U1, ref: "r1", note: 92 }, { alerte_id: A1.id, user_id: U1, ref: "r2", note: 81 }]);
+      await X.p.evaluate(() => { dispatchEvent(new CustomEvent("bilan-espace")); }); await X.p.waitForFunction(z => /2 nouveaux biens/.test(document.querySelector(z).textContent), zone); await X.p.click(`${zone} [data-al-ouvrir]`); await X.p.waitForSelector("#dialog [data-al-voir=r1]");
+      assert.match(await X.p.textContent("#dialog"), /appartement, Reims <b>/); assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (cap) await X.p.screenshot({ path: `${cap}/alertes-tel.png` });
+      await X.p.selectOption("#dialog [data-al-note]", "90"); await X.p.waitForTimeout(400); assert.strictEqual((await lire())[0].note_min, 90); await X.p.click("#dialog [data-al-voir=r1]"); await X.p.waitForSelector("[data-tr-simuler]"); assert.match(await X.p.textContent("#dialog"), /T2 <i>centre/); await X.p.click("#dialog [data-al-ouvrir]"); await X.p.waitForSelector("#dialog [data-al-voir=r1]"); assert.strictEqual((await X.p.textContent("#dialog")).match(/Nouveau ·/g).length, 1);
+      await X.p.click("#dialog [data-al-pause]"); await X.p.waitForFunction(() => /En pause/.test(document.querySelector("#dialog").textContent)); await X.p.click("#dialog [data-al-suppr]"); assert.strictEqual((await lire()).length, 1, "demande confirmation"); await X.p.click("#dialog [data-al-suppr]"); await X.p.waitForSelector("#dialog [data-al-creer]"); assert.deepStrictEqual(await lire(), []);
+      await formule("premium", -1); await X.p.click("#dialog [data-al-creer]"); await X.p.waitForFunction(() => /limite d'alertes/.test(document.querySelector("#dialog").textContent)); await X.fin();
+      await A.p.evaluate(() => BilanCompte.avecCompte("compte")); await A.p.waitForSelector("#cp-formule .list"); assert.strictEqual(await A.p.locator("[data-al-ouvrir]").count(), 0, "éteint : rien d'affiché"); await A.fermer(); console.log("ok  alertes");
     }
     { // Suppression du compte
       const C = await appareil(U2); await C.nouvelle("Metz", 9); await C.activer(); assert.strictEqual((await base(U2)).length, 1); await C.ecran(); await C.p.click(".cl-d summary"); await C.p.click("[data-cl-compte]"); await C.p.click("#dialog .btn.danger:has-text('Oui')"); await C.p.waitForFunction(() => /sont supprimés/.test(document.querySelector("#dialog").textContent));

@@ -139,7 +139,7 @@ function etatTexte() {
   if (!e.actif) return "Pas activée sur cet appareil.";
   if (encours) return "Sauvegarde en cours…";
   if (souci === "connexion") return "En pause : reconnecte-toi pour reprendre.";
-  if (souci === "limite") return "Une partie n'a pas pu être sauvegardée : simulation trop lourde, ou trop de simulations en ligne.";
+  if (souci === "limite") return "Une partie n'a pas pu être sauvegardée : simulation trop lourde, ou limite de ta formule atteinte. Tout reste enregistré sur cet appareil.";
   if (souci) return "En pause : pas de connexion. Tout reste enregistré sur cet appareil, l'envoi reprendra tout seul.";
   return e.le ? "À jour. Dernière sauvegarde : " + new Date(e.le).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) + "." : "Activée.";
 }
@@ -155,7 +155,7 @@ function ecran(s) {
     <div class="ctas"><button type="button" class="btn primary" data-cl-active>Activer la sauvegarde</button></div>`) + `<p class="msg ia-msg" aria-live="polite"></p>
     <details class="cl-d"><summary>Mes données en ligne</summary><div id="cl-liste"><p class="hint">Chargement…</p></div>
       <div class="ctas"><button type="button" class="btn sm" data-cl-telecharger>Télécharger mes données</button><button type="button" class="btn sm danger" data-cl-effacer>Effacer mes données en ligne</button><button type="button" class="btn sm danger" data-cl-compte>Supprimer mon compte</button></div></details>
-    <div class="ctas"><button type="button" class="btn sm" data-cl-sortir>Se déconnecter</button></div>
+    <div class="ctas">${C.ecrans.compte ? `<button type="button" class="btn sm" data-cp-ouvrir>Ma formule et mes données</button>` : ""}<button type="button" class="btn sm" data-cl-sortir>Se déconnecter</button></div>
     <p class="note">Hébergé à Paris par Supabase, et lisible seulement avec ton compte. Le responsable du site y a un accès technique.</p>`);
 }
 const dire = (t, err) => { const m = $(".ia-msg"); if (m) { m.className = "msg ia-msg" + (err ? " err" : ""); m.textContent = t; } };

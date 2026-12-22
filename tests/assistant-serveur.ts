@@ -48,7 +48,7 @@ Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) =>
   const compte = { id: "a", email: mode === "refuse" ? "inconnu@exemple.fr" : "a@exemple.fr" };
   s.origines = [req.headers.get("origin") || ""];
   s.utilisateur = () => Promise.resolve(compte);
-  if (u.pathname === "/trouver-biens") return trouver(req, { origines: s.origines, testeurs: s.testeurs, utilisateur: s.utilisateur, cle: mode === "sans-cle" ? "" : "essai", appel: fournisseur, ...suivis.get(cle)!, projet: async (x, id) => (await s.projets(x)).find((p) => p.id === id) ?? null });
+  if (u.pathname === "/trouver-biens") return trouver(req, { droits: s.droits, origines: s.origines, testeurs: s.testeurs, utilisateur: s.utilisateur, cle: mode === "sans-cle" ? "" : "essai", appel: fournisseur, ...suivis.get(cle)!, projet: async (x, id) => (await s.projets(x)).find((p) => p.id === id) ?? null });
   if (mode === "quota") s.reserver = () => Promise.resolve({ ok: false, motif: "quota" });
   if (mode !== "sans-ia") {
     s.converser = async (e) => {

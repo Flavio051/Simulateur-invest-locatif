@@ -163,9 +163,41 @@ SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
 ```
 
-## Quotas
+## Alertes, prêtes et éteintes
 
-Par mois : gratuit 3, premium 60, pro 300, à changer dans la table `formules`. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être comptée par le fournisseur d'IA : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Le paiement n'est pas encore branché. Pour passer un compte en premium à la main :
+Une alerte suit un projet : la fonction `veille` cherche les biens mis en vente depuis le dernier passage, les note avec la même règle que la recherche, et garde la référence et la note de ceux qui atteignent la note choisie. Aucune annonce n'est copiée, aucune IA n'est appelée, aucun e-mail n'est envoyé.
+
+- Trois verrous : `alertesActif: false` dans `config.js` cache l'écran ; sans `VEILLE_ACTIVE=oui`, la fonction ne lit rien ; et aucune tâche planifiée n'est créée.
+- Consommation : 20 annonces au plus par lecture, 60 par alerte et par passage, `VEILLE_ANNONCES_JOUR` (100) pour tout le monde en 24 heures. Au-delà de 60 nouveautés, les plus anciennes ne sont pas vues. L'essai Regroupe Immo donne 1 000 annonces en tout : ne pas allumer pendant l'essai.
+- Une panne du fournisseur arrête le passage ; l'alerte est reprise une heure plus tard. Un projet incomplet affiche à la personne ce qui manque.
+
+Pour allumer, après une décision sur le contrat Regroupe Immo :
+
+1. Migration `20261223010000_alertes.sql`, puis fonction `veille` (sans vérification de jeton : elle vérifie son propre secret).
+2. Dans Supabase > Edge Functions > Secrets : `VEILLE_SECRET` (au moins 32 caractères au hasard) et `VEILLE_ACTIVE` à `oui`.
+3. Extensions `pg_cron` et `pg_net`, puis le même secret dans Vault sous le nom `veille_secret`, et la tâche :
+
+```sql
+select cron.schedule('veille', '15 * * * *', $$
+  select net.http_post(
+    url := 'https://REFERENCE.supabase.co/functions/v1/veille',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-veille-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'veille_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 120000)
+$$);
+```
+
+4. `alertesActif: true` dans `config.js`. Pour éteindre : `VEILLE_ACTIVE` à vide, et `select cron.unschedule('veille');`.
+
+## Formules et limites
+
+Une ligne par formule dans la table `formules`, une colonne par limite : analyses par mois, messages en 24 heures, projets, favoris par projet, simulations en ligne, alertes, accès à la recherche. Elles se changent dans la table, sans toucher au code. La fonction SQL `droits(compte)` dit quelle formule s'applique ; le serveur la relit à chaque demande.
+
+- Sans abonnement, ou abonnement terminé : gratuit. Rien n'est effacé, seuls les nouveaux ajouts sont refusés.
+- `MESSAGES_COMPTE_JOUR` reste un plafond de sécurité : la limite la plus basse gagne. À 60, il réduit la formule Pro (100).
+- Les comptes de test doivent avoir une formule avec recherche. À faire juste après la migration `20261223000000_formules.sql`, avant de déployer `trouver-biens`.
+- Paiement : rien n'est branché. Un service de paiement devra écrire la ligne de `abonnements` et repousser `fin` à chaque échéance.
+
+Une analyse n'est décomptée que si elle réussit. Une analyse échouée n'est pas décomptée du mois, mais elle a pu être comptée par le fournisseur d'IA : elle compte dans le plafond du jour, et un compte s'arrête après 5 échecs en 24 heures. Pour passer un compte en premium à la main :
 
 ```sql
 insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')

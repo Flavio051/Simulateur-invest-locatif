@@ -1,5 +1,6 @@
 // deno test supabase/functions/trouver-biens — le fournisseur est remplacé, aucun appel réseau
 import assert from "node:assert/strict";
+import { DROITS, droits } from "../../../tests/droits-memoire.ts";
 import { suivisMemoire } from "../../../tests/suivis-memoire.ts";
 import { parametres } from "../_shared/catalogue.ts";
 import { type Services, traiter } from "./traiter.ts";
@@ -9,7 +10,7 @@ const L = (x = {}) => ({ id: ID, title: "", property_type: "appartement", price:
 function banc(reponse: unknown, status = 200, o: Partial<Services> = {}) {
   const vus: string[] = [];
   const s: Services = {
-    origines: ["https://site.test"], testeurs: ["moi@exemple.fr"], cle: "cle-test", projet: () => Promise.resolve(null), ...suivisMemoire(),
+    origines: ["https://site.test"], testeurs: ["moi@exemple.fr"], cle: "cle-test", droits, projet: () => Promise.resolve(null), ...suivisMemoire(),
     utilisateur: (t) => Promise.resolve(t === "moi" ? { id: "u1", email: "Moi@exemple.fr" } : t === "autre" ? { id: "u2", email: "autre@exemple.fr" } : t === "vide" ? { id: "u3", email: "" } : null),
     appel: ((u: string, i: RequestInit) => { vus.push(u); assert.equal(new Headers(i.headers).get("authorization"), "Bearer cle-test"); return Promise.resolve(Response.json(reponse, { status })); }) as unknown as typeof fetch, ...o,
   };
@@ -43,6 +44,12 @@ Deno.test("réservé aux comptes de test, fermé par défaut", async () => {
   assert.equal((await go({ departement: "51" }, "faux")).status, 401); assert.equal((await go({ departement: "51" }, "moi", "https://autre.test")).status, 403);
   assert.equal((await banc({}, 200, { testeurs: [] }).go({ departement: "51" })).status, 403); assert.equal((await banc({}, 200, { cle: "" }).go({ departement: "51" })).status, 503);
   assert.equal((await go({})).status, 400); assert.equal((await go({ id: "../me" })).status, 400); assert.deepEqual(vus, []);
+});
+Deno.test("formule sans recherche : refusée avant tout appel ; formule illisible : fermée", async () => {
+  const g = banc({ data: [] }, 200, { droits: () => Promise.resolve({ ...DROITS, id: "gratuit", nom: "Gratuit", recherche: false }) });
+  for (const x of [{ departement: "51" }, { id: ID }, { projet: "p1", action: "favoris" }]) { const r = await g.go(x); assert.equal(r.status, 403); assert.equal((await r.json()).erreur.code, "formule"); }
+  assert.deepEqual(g.vus, []);
+  const p = banc({ data: [] }, 200, { droits: () => Promise.reject(new Error("x")) }); assert.equal((await p.go({ departement: "51" })).status, 503); assert.deepEqual(p.vus, []);
 });
 Deno.test("fiche : liens d'origine gardés, coordonnées retirées", async () => {
   const { vus, go } = banc(L({ description: "Charges 95 € par mois. Appelez le 06 12 34 56 78.", urls: [{ source: { id: "a", name: "Site A" }, url: "https://a.fr/1" }, { source: null, url: "javascript:alert(1)" }], delisted_at: null }));

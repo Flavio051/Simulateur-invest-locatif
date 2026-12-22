@@ -3,6 +3,7 @@ import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, nomDe, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
 import { lireBiens, pourIA, sansChiffreInvente } from "../_shared/etude.ts";
+import { type Droits, pluriel } from "../_shared/formule.ts";
 import type { Entree, Message } from "./modele.ts";
 
 export interface Projet { id: string; parcours: Parcours | null; criteres: Criteres; modifie_le: string }
@@ -11,6 +12,7 @@ export interface Ecriture { parcours: Parcours | null; poser: Criteres; retirer:
 // Chaque accès à la base reçoit le compte : aucun projet n'est lu ni écrit par son seul identifiant.
 export interface Services extends Porte {
   testeurs: string[];
+  droits(user: string): Promise<Droits>;
   projets(user: string): Promise<Projet[]>;
   creer(user: string): Promise<Projet>;
   messages(user: string, projet: string): Promise<Ligne[]>;
@@ -22,7 +24,7 @@ export interface Services extends Porte {
   annuler(id: string): Promise<void>; // appel que le fournisseur n'a pas servi : il ne compte pour personne
   converser: ((e: Entree) => Promise<Sortie>) | null; // null tant que la clé de l'IA n'est pas posée
 }
-export const PROJETS_MAX = 10, MESSAGE_MAX = 2000, MEMOIRE = 40;
+export const MESSAGE_MAX = 2000, MEMOIRE = 40;
 
 const estParcours = (p: unknown): p is Parcours => typeof p === "string" && Object.hasOwn(PARCOURS, p);
 
@@ -37,7 +39,8 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   try {
     const projets = await s.projets(user.id);
     if (d.action === "creer") {
-      if (projets.length >= PROJETS_MAX) return err(409, "limite", `Vous avez déjà ${PROJETS_MAX} projets. Supprimez-en un pour en commencer un autre.`);
+      const max = (await s.droits(user.id)).projets_max;
+      if (projets.length >= max) return err(409, "limite", `Votre formule permet ${pluriel(max, "projet")}. Supprimez-en un pour en commencer un autre.`);
       return rep(200, { projet: vue(await s.creer(user.id)), messages: [] });
     }
     if (d.action === "ouvrir") {
