@@ -32,7 +32,7 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
         // Un refus immédiat efface les points d'attente avant qu'on ait pu les voir : on les guette dès avant le clic
         await p.evaluate(() => { window.__vu = false; const z = document.querySelector(".as-fil"), o = new MutationObserver(() => { if (z.querySelector(".as-attend")) { window.__vu = true; o.disconnect(); } }); o.observe(z, { childList: true, subtree: true }); });
         await p.click("[data-as-form] button"); await p.waitForFunction(() => window.__vu && !document.querySelector(".as-attend")); assert.ok(await p.locator(".as-m:not(.moi)").count() > n); },
-      photo: async n => { if (cap) await p.screenshot({ path: `${cap}/assistant-${n}.png` }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "débordement : " + n); },
+      photo: async n => { if (cap) await p.screenshot({ path: `${cap}/assistant-${n}.png` }); /* un graphique se redimensionne juste après l'écran */ assert.ok(await p.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 2000 }).catch(() => null), "débordement : " + n); },
       critere: k => p.locator(`.as-l:has([data-as-modifier="${k}"])`),
       fin: async () => { assert.deepStrictEqual(A.erreurs, []); await ctx.close(); }
     });
