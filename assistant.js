@@ -92,6 +92,8 @@ style.textContent = `
 .as-l small{color:var(--muted);font-size:12.5px}
 .as-l .as-c{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--warn);font-size:12.5px;font-weight:600}
 .as-e{display:grid;gap:10px;padding:12px;margin:8px 0;border:1px solid var(--accent);border-radius:10px;background:var(--surface)}
+.as-src{display:grid;gap:4px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;white-space:normal}
+.as-src a{color:inherit}
 .as-e .ctas,.as-resume .ctas{margin-top:4px}
 .as-al{background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13.5px}
 .as-plus{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
@@ -154,7 +156,13 @@ function dessiner() {
   fil(); resume(); biens();
   const t = $("#as-texte"); if (t) { t.value = brouillon = brouillon || garde(); if (tel()) document.activeElement && document.activeElement.blur(); else t.focus(); }
 }
-const bulle = (texte, qui) => `<div class="as-m${qui ? " " + qui : ""}">${esc(texte)}</div>`;
+/* Les sources écrites par le serveur sous une réponse : seules ces lignes deviennent des liens, et seulement vers des sites officiels */
+const OFFICIEL = /^https:\/\/([\w-]+\.)*(gouv\.fr|anil\.org|banque-france\.fr|assemblee-nationale\.fr)\//;
+function sources(texte) {
+  const [t, L] = texte.split(/\n\nSources? :\n(?=[^]*$)/); if (!L) return esc(texte);
+  return esc(t) + `<span class="as-src">${L.split("\n").map(l => { const m = l.match(/^(.*) : (https:\/\/\S+)$/); return m && OFFICIEL.test(m[2]) ? `<a href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>` : esc(l); }).join("")}</span>`;
+}
+const bulle = (texte, qui) => `<div class="as-m${qui ? " " + qui : ""}">${qui ? esc(texte) : sources(texte)}</div>`;
 function fil() {
   const z = $(".as-fil"); if (!z) return; const M = E.messages, der = M[M.length - 1], libre = E.ia && !attente && !souci;
   const choix = !libre ? [] : !M.length ? (E.projet.parcours ? [] : DEPARTS) : der.auteur === "assistant" ? der.choix || [] : [];
@@ -175,7 +183,8 @@ const adresse = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace
 const simDe = id => { const L = (fiches[id] && fiches[id].liens || []).map(l => adresse(l.url)).filter(Boolean); return L.length && B.simulations().find(x => L.includes(adresse(x.url))) || null; };
 const simAffichee = () => B.simulations().find(x => x.affichee && !B.moteur.simuler(x.s).manque.length) || null;
 const simJointe = () => { const S = sujets[E.projet.id]; return S ? S.length === 1 && loue() ? simDe(S[0]) : null : parle[E.projet.id] ? simAffichee() : null; };
-const PARLE_SIM = /simul|r[ée]gime|cash|\blmnp\b|\bsci\b|micro|fiscal|imp[ôo]t|rendement|rentab|enrichi|amorti|revente|plus-value|\btri\b|mensualit/i; // sans bien choisi, ces mots parlent de la simulation affichée
+const reglages = s => { if (!s) return null; const o = {}; for (const k in B.moteur.NOUVELLE_SIM) if (k in s && !["name", "adresse", "note", "justifLoyer", "marche", "profil"].includes(k)) o[k] = s[k]; return o; }; // de quoi refaire le calcul sur le serveur : ni nom, ni adresse, ni notes
+const PARLE_SIM = /simul|r[ée]gime|cash|\blmnp\b|\bsci\b|micro|fiscal|imp[ôo]t|rendement|rentab|enrichi|amorti|revente|plus-value|\btri\b|mensualit|apport|charges|sc[ée]nario|et si\b/i; // sans bien choisi, ces mots parlent de la simulation affichée
 
 const lisible = (k, v) => { const c = E.champs[k]; return c.genre === "choix" ? c.choix[v] || v : c.genre === "nombre" ? B.nf(2).format(v) + (c.unite ? " " + c.unite : "") : v; };
 const utile = k => { const c = E.champs[k], p = E.projet.parcours; return !!c && (c.pour ? c.pour.includes(p) : !(c.sauf || []).includes(p)); };
@@ -216,7 +225,7 @@ async function envoyer(texte) {
   if (!ids.length && PARLE_SIM.test(texte) && simAffichee()) parle[E.projet.id] = true;
   const sim = simJointe();
   const a = attente = { projet: E.projet.id, texte }; souci = null; refuses = []; brouillon = ""; if ($("#as-texte")) $("#as-texte").value = $("#as-texte").style.height = ""; fil(); signaler();
-  let r = null, err = null; try { r = await serveur({ action: "message", projet: a.projet, texte, biens: ids.map(id => pourAssistant(id, ids.length === 1 && !sim)), simulation: sim ? racine.BilanAnalyse.simulation(B.moteur, sim.s) : null }); } catch (e) { err = e; }
+  let r = null, err = null; try { r = await serveur({ action: "message", projet: a.projet, texte, biens: ids.map(id => pourAssistant(id, ids.length === 1 && !sim)), simulation: sim ? racine.BilanAnalyse.simulation(B.moteur, sim.s) : null, reglages: reglages(sim ? sim.s : ids.length === 1 ? analyse(ids[0]).sim : null) }); } catch (e) { err = e; }
   attente = null;
   if (!E || E.projet.id !== a.projet) return signaler(); // autre projet : la réponse est enregistrée, elle s'affichera à la prochaine ouverture
   if (err) {

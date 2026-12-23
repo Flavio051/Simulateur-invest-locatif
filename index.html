@@ -880,6 +880,9 @@ html:has(.vis[open]){overflow:hidden}
 @media (min-width:761px){.rv.ia .rv-r{grid-template-columns:minmax(0,1fr) minmax(130px,190px) 82px}}
 .tr-f{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
 .tr-f .tr-2{grid-column:1/-1}
+.tr-lien{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}.tr-lien:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tr-v{margin:6px 0 14px;padding-left:20px;display:grid;gap:5px}
+.tr-f [hidden]{display:none}
 .tr-f label{font-size:13px;font-weight:500}
 .tr-b{display:grid;grid-template-columns:132px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .tr-b h3{margin:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
@@ -2345,7 +2348,7 @@ const FORMS = {
     return head("Le bien", S.annonce ? "Les chiffres repris de l'annonce portent l'étiquette « annonce ». Le loyer vient de ta recherche ; les autres champs ont un repère standard, que tu remplaces quand tu as le vrai chiffre." : "Trois chiffres viennent de toi : la surface et le prix (sur l'annonce), le loyer (ta recherche). Les autres champs ont un repère standard, que tu remplaces quand tu as le vrai chiffre.") + ficheHTML() +
       txt("ville", "Ville", { ph: "Ex. Reims", max: 120 }) +
       txt("adresse", "Adresse", { ph: "N°, rue, code postal et ville", hint: "Le code postal sert à repérer l'encadrement des loyers et l'outre-mer." }) +
-      `<div class="fld"><div class="fld-top"><span class="lab">Type de bien</span></div><div class="seg2" role="group" aria-label="Type de bien"><button type="button" data-type="appartement" aria-pressed="${S.typeBien === "appartement"}">Appartement</button><button type="button" data-type="maison" aria-pressed="${S.typeBien === "maison"}">Maison</button></div></div>` +
+      `<div class="fld"><div class="fld-top"><span class="lab">Type de bien</span></div><div class="seg2" role="group" aria-label="Type de bien"><button type="button" data-type="appartement" aria-pressed="${S.typeBien === "appartement"}">Appartement</button><button type="button" data-type="maison" aria-pressed="${S.typeBien === "maison"}">Maison</button></div>${catalogueActif() ? `<p class="hint">Un terrain ou un local professionnel ? <button type="button" class="tr-lien" data-tr-ouvrir="terrain">Cherche-le ici</button>, sans calcul de rendement pour l'instant.</p>` : ""}</div>` +
       num("surface", "Surface habitable", { unit: "m²", step: 1, hint: "Sur l'annonce (surface loi Carrez en copropriété)." }) +
       num("prix", "Prix d'achat", { id: "prix-b", unit: "€", step: 1000, hint: "Le prix affiché sur l'annonce, hors frais de notaire." }) +
       num("variationPrix", "Variation du prix", { id: "variationPrix-b", unit: "%", step: 1, dec: 1, hint: `<span data-live="prixRetenu">${prixRetenuTxt()}</span>` }) +
