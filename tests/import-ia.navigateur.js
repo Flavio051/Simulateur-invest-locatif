@@ -52,14 +52,14 @@ const IMG = (() => { const { deflateSync, crc32 } = require("zlib"), W = 320, H 
     }
     { // Lien de connexion déjà utilisé : retour sur la recherche, avec l'explication
       const { p, erreurs, ctx } = await ouvrir(false); await p.goto(U + "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid");
-      await p.waitForFunction(() => /déjà servi/.test((document.querySelector("#dialog .ia-msg") || {}).textContent || "")); assert.match(await p.textContent("#dialog"), /Trouver un investissement/); assert.ok(!/error/.test(p.url()));
+      await p.waitForFunction(() => /déjà servi/.test((document.querySelector("#dialog .cx-msg") || {}).textContent || "")); assert.match(await p.textContent("#dialog"), /Votre espace immobilier/); assert.ok(!/error/.test(p.url()));
       if (cap) await p.screenshot({ path: `${cap}/lien-utilise.png` });
-      assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien déjà utilisé : expliqué dans la fenêtre de recherche");
+      assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien déjà utilisé : expliqué dans la fenêtre de connexion");
     }
     { // Connexion par e-mail
       const { p, erreurs, envois, ctx } = await ouvrir(true); await p.goto(U); await p.click("#btn-imp"); await p.click("#dialog [data-ia-ouvrir]");
-      await p.fill("#ia-mail", "test@exemple.fr"); await p.click("[data-ia-mail] button"); await p.waitForFunction(() => /Lien envoyé/.test(document.querySelector(".ia-msg").textContent));
-      assert.match(envois[0].url, /\/auth\/v1\/otp/); assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien de connexion demandé");
+      await p.click("[data-cx-mode=lien]"); await p.fill("#cx-mail", "test@exemple.fr"); await p.click("#dialog [data-cx-form] [type=submit]"); await p.waitForFunction(() => /Lien envoyé/.test(document.querySelector("#dialog .cx-msg").textContent));
+      assert.ok(envois.some(x => /\/auth\/v1\/otp/.test(x.url))); assert.deepStrictEqual(erreurs, []); await ctx.close(); console.log("ok  lien de connexion demandé");
     }
     for (const [nom, o] of [["ordinateur", {}], ["telephone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
       const { p, erreurs, envois, ctx } = await ouvrir(true, o); await p.goto(U); await connecte(p); await p.reload();

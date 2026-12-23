@@ -180,10 +180,12 @@ volet.innerHTML = `<div class="es-volet-h"><button type="button" class="btn sm" 
 /* ---------- Navigation ---------- */
 const lireRoute = h => { const m = String(h || "").match(/^#?\/(tableau|discussion|projet|parametres|simulateur)(?:\/([\w-]+))?(?:\/([\w-]+))?$/); return m && !(m[1] === "projet" && !m[2]) ? { page: m[1], id: m[2] || "", sous: m[3] || "" } : null; };
 const adresse = r => "#/" + [r.page, r.id, r.sous].filter(Boolean).join("/"), ici = () => corps.classList.contains("en-espace");
+/* sansAdresse : l'aperçu publié ailleurs que sur le site ne peut pas changer son adresse, seul l'historique avance. */
+const noterAdresse = (r, remplace) => { try { history[remplace ? "replaceState" : "pushState"]({ espace: adresse(r) }, "", conf.sansAdresse ? undefined : adresse(r)); } catch (e) {} };
 /* L'adresse suit la page : le bouton retour du téléphone fonctionne. La route en mémoire fait foi si le navigateur refuse. */
 function aller(r, remplace) {
   if (typeof r === "string") r = lireRoute(r.replace(/^#?\/?/, "#/")) || { page: "tableau", id: "", sous: "" };
-  try { history[remplace || adresse(r) === location.hash ? "replaceState" : "pushState"](null, "", adresse(r)); } catch (e) {}
+  noterAdresse(r, remplace || adresse(r) === adresse(route));
   return montrer(r);
 }
 function reprendre() { const E = A.etat(); aller(E && E.conversation ? "discussion/" + E.conversation.id : E && !E.projet.libre && !E.conversation && route.page === "projet" ? "discussion/projet/" + E.projet.id : "discussion"); }
@@ -544,14 +546,14 @@ zone.addEventListener("focusout", ev => { if (estChamp(ev.target)) setTimeout(()
 let prevu = 0; racine.addEventListener("bilan-assistant", () => {
   if (prevu) return; prevu = setTimeout(() => {
     prevu = 0; const E = A.etat(); if (!E) return;
-    if (route.page === "discussion" && !chat.hidden && E.conversation && route.id !== E.conversation.id) { route = { page: "discussion", id: E.conversation.id, sous: "" }; try { history.replaceState(null, "", adresse(route)); localStorage.setItem(PAGE, adresse(route)); } catch (e) {} } // la discussion vient d'être enregistrée : son adresse la retrouve
+    if (route.page === "discussion" && !chat.hidden && E.conversation && route.id !== E.conversation.id) { route = { page: "discussion", id: E.conversation.id, sous: "" }; noterAdresse(route, true); try { localStorage.setItem(PAGE, adresse(route)); } catch (e) {} } // la discussion vient d'être enregistrée : son adresse la retrouve
     dessiner();
   }, 0);
 });
 racine.addEventListener("bilan-simulation", () => { if (ici()) aller("simulateur"); });
 racine.addEventListener("bilan-connexion", ev => { if (ev.detail.mdp && ici() && etat === "pret") return; if (!ev.detail.fenetre) aller(ici() && route.id ? route : "tableau", true); });
-racine.addEventListener("bilan-deconnexion", () => { A.vider(); dossier = moi = histo = trouvees = null; cherche = ""; $("#es-cherche").value = ""; if (!volet.hidden) fermerVolet(); if (ici()) { route = { page: "tableau", id: "", sous: "" }; try { history.replaceState(null, "", adresse(route)); } catch (e) {} etat = "connexion"; page.innerHTML = ""; dessiner(); } else etat = "vide"; });
-racine.addEventListener("popstate", () => { const r = lireRoute(location.hash); if (r) montrer(r); else if (!/^#./.test(location.hash) && ici()) montrer({ page: "simulateur" }); });
+racine.addEventListener("bilan-deconnexion", () => { A.vider(); dossier = moi = histo = trouvees = null; cherche = ""; $("#es-cherche").value = ""; if (!volet.hidden) fermerVolet(); if (ici()) { route = { page: "tableau", id: "", sous: "" }; noterAdresse(route, true); etat = "connexion"; page.innerHTML = ""; dessiner(); } else etat = "vide"; });
+racine.addEventListener("popstate", ev => { const r = lireRoute(ev.state && ev.state.espace) || lireRoute(location.hash); if (r) montrer(r); else if (!/^#./.test(location.hash) && ici()) montrer({ page: "simulateur" }); });
 document.addEventListener("click", ev => { if (ici() && ev.target.closest && ev.target.closest("[data-mm]:not([data-mm=''])")) aller("simulateur"); });
 
 C.ecrans.espace = { titre: "Votre espace immobilier", ouvrir: () => { B.fermer(); aller("tableau"); } };
@@ -559,5 +561,5 @@ C.ecrans.assistant = { titre: "Assistant immobilier", ouvrir: () => { B.fermer()
 racine.BilanEspace = { aller, route: () => route };
 let der = null; try { der = localStorage.getItem(PAGE); } catch (e) {}
 const depart = lireRoute(location.hash) || (/^#./.test(location.hash) ? null : lireRoute(der === "espace" ? "#/tableau" : der) || (C.connu() || conf.demo ? { page: "tableau", id: "", sous: "" } : null)); // un lien partagé ou un retour de connexion garde sa page
-if (depart && depart.page !== "simulateur") montrer(depart);
+if (depart && depart.page !== "simulateur") { noterAdresse(depart, true); montrer(depart); }
 })(typeof window === "undefined" ? {} : window);

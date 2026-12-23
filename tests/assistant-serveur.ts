@@ -4,7 +4,8 @@ import { traiter as trouver } from "../supabase/functions/trouver-biens/traiter.
 import { converser } from "../supabase/functions/assistant/modele.ts";
 import { gemini } from "../supabase/functions/_shared/ia-gemini.ts";
 import { memoire } from "./assistant-memoire.ts";
-import { suivisMemoire } from "./suivis-memoire.ts";
+import { droits } from "./droits-memoire.ts";
+import { base, etatVide } from "../demo/base.ts";
 
 // Annonces inventées pour les tests seulement : le vrai fournisseur n'est jamais appelé
 const PHOTO = (c: string) => `https://photos.test/${c}.svg`, il = (j: number) => new Date(Date.now() - j * 864e5).toISOString();
@@ -48,10 +49,10 @@ const SCRIPT: Array<[RegExp, unknown]> = [
   [/3 chambres/, { parcours: null, reponse: "Parfait, l'essentiel est là. Un <b>jardin</b> est-il important pour vous ?", choix: ["Indispensable", "Si possible", "Non"], changements: [p("chambres_min", "3", "3 chambres", "indispensable"), p("pieces_min", "4")] }],
   [/finalement/, { parcours: null, reponse: "Entendu.", choix: [], changements: [p("type_bien", "Appartement", "un duplex")] }],
 ];
-const mondes = new Map<string, ReturnType<typeof memoire>>(), suivis = new Map<string, ReturnType<typeof suivisMemoire>>();
+const mondes = new Map<string, ReturnType<typeof memoire>>(), suivis = new Map<string, ReturnType<typeof base>["recherche"]>();
 Deno.serve({ port: 0, onListen: (a) => console.log("PORT " + a.port) }, (req) => {
   const u = new URL(req.url), cle = u.searchParams.get("monde") || "", mode = u.searchParams.get("mode");
-  if (!mondes.has(cle)) { mondes.set(cle, memoire()); suivis.set(cle, suivisMemoire()); }
+  if (!mondes.has(cle)) { const etat = etatVide(); mondes.set(cle, memoire(etat)); suivis.set(cle, base(etat, droits).recherche); } // une seule base pour les deux fonctions
   const s = { ...mondes.get(cle)! };
   const compte = { id: "a", email: mode === "refuse" ? "inconnu@exemple.fr" : "a@exemple.fr" };
   s.origines = [req.headers.get("origin") || ""];

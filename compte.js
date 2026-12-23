@@ -10,7 +10,7 @@ const LIMITES = [ // colonne de la table « formules », nom, période
   ["simulations_max", "Simulations sauvegardées en ligne", ""], ["recherche", "Recherche de biens", ""], ["favoris_max", "Biens favoris par projet", ""], ["alertes_max", "Alertes nouveaux biens", ""]
 ].concat(conf.clePersoActif ? [["cle_perso", "Utiliser sa propre clé d'IA", ""]] : []);
 // Tout ce qui est enregistré pour un compte, avec la colonne qui sert à le lire page par page
-const TABLES = [["sauvegardes", "id"], ["projets", "id"], ["messages", "id"], ["criteres_historique", "id"], ["biens_suivis", "id"], ["analyses_biens", "id"], ["analyses_ia", "id"], ["echanges_ia", "id"], ["abonnements", "user_id"]].concat(conf.alertesActif ? [["alertes", "id"], ["correspondances", "id"]] : []);
+const TABLES = [["comptes", "user_id"], ["sauvegardes", "id"], ["projets", "id"], ["conversations", "id"], ["messages", "id"], ["souvenirs", "id"], ["recherches", "id"], ["projets_simulations", "id"], ["criteres_historique", "id"], ["biens_suivis", "id"], ["analyses_biens", "id"], ["analyses_ia", "id"], ["echanges_ia", "id"], ["abonnements", "user_id"]].concat(conf.alertesActif ? [["alertes", "id"], ["correspondances", "id"]] : []);
 // Clé d'IA personnelle : elle part une fois au serveur, qui la vérifie et la garde chiffrée. Elle ne revient jamais ici.
 const PERSO = { anthropic: ["Claude (Anthropic)", "https://platform.claude.com/settings/keys"], openai: ["OpenAI (ChatGPT)", "https://platform.openai.com/api-keys"] };
 function blocCle(d, f) {
