@@ -9,7 +9,7 @@ export interface Projet { id: string; nom: string; description: string; statut: 
 /** projet_id vide : discussion indépendante. parcours et criteres : ce qui y a été noté, sans projet pour l'accueillir. */
 export interface Conversation { id: string; titre: string; projet_id: string | null; parcours: Parcours | null; criteres: Criteres; cree_le: string; modifie_le: string }
 /** projet_id vide : préférence valable partout, utilisée seulement une fois confirmée. */
-export interface Souvenir { id: number; projet_id: string | null; texte: string; origine: "dit" | "saisi"; confirme: boolean; cree_le: string }
+export interface Souvenir { id: number; projet_id: string | null; conversation_id?: string | null; texte: string; origine: "dit" | "saisi"; confirme: boolean; cree_le: string }
 export interface BienTrouve { ref: string; type: string; ville: string; prix: number; note: number }
 export interface Dossier {
   analyses: Array<{ projet_id: string; ref: string; type: string; ville: string; chiffres: BienEtudie["chiffres"]; date: string }>;

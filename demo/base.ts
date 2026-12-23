@@ -74,7 +74,7 @@ export function base(e: Etat, droits: () => Promise<Droits>, change: () => void 
       z.parcours = x.parcours ?? z.parcours; for (const k of x.retirer) delete z.criteres[k]; Object.assign(z.criteres, copie(x.poser));
       if (p) { p.modifie_le = le(); noter(u, p.id, x.poser, x.retirer); }
       if (x.question && c) { e.messages.push({ user: u, conversation: c.id, auteur: "personne", texte: x.question, choix: [] }, { user: u, conversation: c.id, auteur: "assistant", texte: x.reponse!, choix: x.choix ?? [] }); c.modifie_le = le(); }
-      for (const s of x.souvenirs ?? []) if (s.general || p) e.souvenirs.unshift({ user: u, id: ++e.n, projet_id: s.general ? null : p!.id, texte: s.texte, origine: "dit", confirme: !s.general, cree_le: le() });
+      for (const s of x.souvenirs ?? []) if (s.general || p) e.souvenirs.unshift({ user: u, id: ++e.n, projet_id: s.general ? null : p!.id, conversation_id: x.conversation, texte: s.texte, origine: "dit", confirme: !s.general, cree_le: le() });
       return fait(true);
     },
     souvenirs: (u) => lu(de(e.souvenirs, u).map(nu)),

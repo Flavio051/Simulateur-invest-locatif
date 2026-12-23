@@ -38,7 +38,7 @@ Deno.serve((req) => traiter(req, {
     p_user: user, p_projet: e.projet, p_conversation: e.conversation, p_parcours: e.parcours, p_poser: e.poser, p_retirer: e.retirer,
     p_question: e.question ?? null, p_reponse: e.reponse ?? null, p_choix: e.choix ?? [], p_souvenirs: e.souvenirs ?? [],
   })),
-  souvenirs: async (user) => ok<Souvenir[]>(await admin.from("souvenirs").select("id, projet_id, texte, origine, confirme, cree_le").eq("user_id", user).order("id", { ascending: false }).limit(1000)),
+  souvenirs: async (user) => ok<Souvenir[]>(await admin.from("souvenirs").select("id, projet_id, conversation_id, texte, origine, confirme, cree_le").eq("user_id", user).order("id", { ascending: false }).limit(1000)),
   garderSouvenir: async (user, x) => {
     ok(x.id === null ? await admin.from("souvenirs").insert({ user_id: user, projet_id: x.projet, texte: x.texte, origine: "saisi", confirme: x.confirme })
       : await admin.from("souvenirs").update({ texte: x.texte, confirme: x.confirme, modifie_le: new Date().toISOString() }).eq("user_id", user).eq("id", x.id));
