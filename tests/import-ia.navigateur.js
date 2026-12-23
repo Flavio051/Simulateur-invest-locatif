@@ -1,5 +1,5 @@
 // Parcours complet dans un vrai navigateur, serveur simulé : node tests/import-ia.navigateur.js (demande Playwright)
-// SUPABASE_JS=chemin/vers/supabase.js sert la bibliothèque depuis le disque au lieu du CDN ; CAPTURES=dossier enregistre les écrans.
+// CAPTURES=dossier enregistre les écrans.
 const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http");
 const { chromium } = require("playwright");
 const racine = path.join(__dirname, ".."), cap = process.env.CAPTURES;
@@ -21,7 +21,6 @@ const IMG = (() => { const { deflateSync, crc32 } = require("zlib"), W = 320, H 
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), erreurs = [], envois = [];
     p.on("pageerror", e => erreurs.push(e.message));
     if (config) await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",lienActif:false,catalogueActif:${!!o.catalogue}}` }));
-    if (process.env.SUPABASE_JS) await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(process.env.SUPABASE_JS) }));
     await ctx.route("https://projet.supabase.co/**", r => {
       const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
       if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });

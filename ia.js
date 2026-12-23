@@ -2,7 +2,7 @@
    Ne fait rien tant que config.js n'est pas rempli. Le moteur de calcul n'est jamais appelé d'ici. */
 (function (racine) {
 "use strict";
-const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js";
+const SUPABASE_JS = "lib/supabase-2.120.1.js";
 const SUPABASE_SRI = "sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7";
 const CHIFFRES = ["prix", "agence", "surface", "copro", "tf", "loyer", "travaux"], CHOIX = ["typeBien", "dpe", "etat", "ville", "cp"], INFOS = ["pieces", "chambres", "etage", "annee", "ges", "ascenseur", "surfaceExterieure", "adresse"];
 const PHOTOS_MAX = 6, PDF_MAX = 5e6;
@@ -56,7 +56,7 @@ let client = null, fichiers = [], occupe = false, ouverture = 0;
 function charger() {
   if (client) return client;
   client = new Promise((ok, ko) => {
-    const s = document.createElement("script"); s.src = SUPABASE_JS; s.integrity = SUPABASE_SRI; s.crossOrigin = "anonymous";
+    const s = document.createElement("script"); s.src = SUPABASE_JS; s.integrity = SUPABASE_SRI;
     s.onload = () => ok(racine.supabase.createClient(conf.supabaseUrl, conf.supabaseClePublique)); s.onerror = () => { s.remove(); client = null; ko(new Error("reseau")); };
     document.head.appendChild(s);
   });
@@ -96,7 +96,7 @@ function formulaire(s) {
     <input type="file" id="ia-fich" multiple accept="image/jpeg,image/png,image/webp,application/pdf"><p class="hint">Jusqu'à ${PHOTOS_MAX} photos et un PDF. L'IA décrit ce qui se voit, pas les défauts cachés. Un PDF peut être l'annonce, un diagnostic ou un devis. Tes fichiers ne sont pas gardés après l'analyse.</p><ul class="ia-l" id="ia-liste"></ul>
     <p class="msg ia-msg" aria-live="polite"></p>
     <div class="ctas"><button type="button" class="btn primary" data-ia-go>Analyser avec l'IA</button></div>
-    <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA${conf.fournisseurIA ? ` : ${esc(conf.fournisseurIA)}` : ""}. Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
+    <p class="note">L'annonce et tes fichiers sont envoyés à notre serveur puis au fournisseur d'IA${conf.fournisseurIA ? ` : ${esc(conf.fournisseurIA)}` : ""}${conf.clePersoActif ? ", ou au tien si tu as enregistré ta clé dans Mon compte" : ""}. Tes simulations, ton salaire et ton profil ne sont pas envoyés. Connecté : ${esc(s.user.email || "")} · <button type="button" class="lnk" data-ia-sortir>Se déconnecter</button></p>`);
 }
 function listeFichiers() { let n = 0; $("#ia-liste").innerHTML = fichiers.map((f, i) => `<li>${f.pdf ? `<span class="ia-pdf" aria-hidden="true">PDF</span>` : `<img src="data:image/jpeg;base64,${f.data}" alt="Photo ${++n}">`}<span>${esc(f.nom)}</span><button type="button" class="lnk" data-ia-oter="${i}" aria-label="Retirer ${esc(f.nom)}">Retirer</button></li>`).join(""); }
 const base64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(b); });
