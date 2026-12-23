@@ -1,15 +1,16 @@
 // Sauvegarde en ligne sur plusieurs appareils simulés, avec une vraie base : voir « Tests » dans docs/DEPLOIEMENT.md
-// POSTGREST=http://localhost:3999 SECRET=… (jwt-secret de PostgREST) SUPABASE_JS=chemin/vers/supabase.js node tests/cloud.navigateur.js ; CAPTURES=dossier enregistre les écrans.
+// POSTGREST=http://localhost:3999 SECRET=… (jwt-secret de PostgREST) node tests/cloud.navigateur.js ; CAPTURES=dossier enregistre les écrans.
 const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http"), { createHmac } = require("crypto");
 const { chromium } = require("playwright");
-const { POSTGREST, SECRET, SUPABASE_JS, CAPTURES: cap } = process.env, racine = path.join(__dirname, "..");
-if (!POSTGREST || !SECRET || !SUPABASE_JS) { console.error("POSTGREST, SECRET et SUPABASE_JS sont nécessaires."); process.exit(1); }
+const { POSTGREST, SECRET, CAPTURES: cap } = process.env, racine = path.join(__dirname, "..");
+if (!POSTGREST || !SECRET) { console.error("POSTGREST et SECRET sont nécessaires."); process.exit(1); }
 const U1 = "00000000-0000-0000-0000-000000000001", U2 = "00000000-0000-0000-0000-000000000002", b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jeton = (sub, role = "authenticated") => { const t = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub, role, exp: Math.floor(Date.now() / 1000) + 3600 }); return t + "." + createHmac("sha256", SECRET).update(t).digest("base64url"); };
 const base = async (user, q = "", o = {}) => { const r = await fetch(`${POSTGREST}/sauvegardes${q}`, Object.assign({ headers: { Authorization: "Bearer " + jeton(user), "Content-Type": "application/json" } }, o)); assert.ok(r.ok, r.status + ""); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const BIEN = { id: "r1", titre: "T2 <i>centre</i>", type: "appartement", prix: 120000, surface: 40, pieces: 2, ville: "Reims", dpe: "D", description: "Calme.", texte: "T2", photos: [], liens: [], retire: false };
 const ecrire = async (table, corps) => { const r = await fetch(`${POSTGREST}/${table}`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify(corps) }); assert.ok(r.ok); return (await r.json())[0]; };
 const formule = async (id, jours) => { const r = await fetch(`${POSTGREST}/abonnements`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: U1, formule: id, fin: new Date(Date.now() + jours * 864e5).toISOString() }) }); assert.ok(r.ok, await r.text()); };
+const rpc = async (nom, corps) => { const r = await fetch(`${POSTGREST}/rpc/${nom}`, { method: "POST", headers: { Authorization: "Bearer " + jeton(U2, "service_role"), "Content-Type": "application/json" }, body: JSON.stringify(corps) }); assert.ok(r.ok, await r.text()); };
 const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 // La page servie donne en plus aux tests l'accès aux fonctions internes du simulateur
@@ -23,14 +24,18 @@ assert.notStrictEqual(page, source);
   const appareil = async (user, o = {}) => {
     const ctx = await nav.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, o)), p = await ctx.newPage(), A = { ctx, p, erreurs: [], appels: [], coupe: false, avant: null };
     p.on("pageerror", e => A.erreurs.push(e.message));
-    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans},compteActif:true,alertesActif:${!!o.alertes}}` }));
-    await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(SUPABASE_JS) }));
+    await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",importActif:false,catalogueActif:true,cloudActif:${!o.sans},compteActif:true,clePersoActif:true,alertesActif:${!!o.alertes}}` }));
     await ctx.route("https://geo.api.gouv.fr/**", r => r.abort());
     await ctx.route("https://projet.supabase.co/**", async r => {
       const q = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" }, u = new URL(q.url());
       if (A.coupe) return r.abort(); if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
       A.appels.push({ m: q.method(), u: u.pathname + u.search, corps: q.postData() });
       if (/trouver-biens/.test(u.pathname)) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify({ bien: BIEN }) });
+      if (/cle-ia/.test(u.pathname)) { // la vraie base, seul l'essai chez le fournisseur est simulé
+        const d = q.postDataJSON(), dire = (status, corps) => r.fulfill({ status, headers: h, contentType: "application/json", body: JSON.stringify(corps) }); A.cles = (A.cles || []).concat(d);
+        if (d.action === "poser" && /mauvaise/.test(d.cle)) return dire(422, { erreur: { code: "refusee", message: "Le fournisseur refuse cette clé." } });
+        await rpc(d.action === "poser" ? "poser_cle_ia" : "retirer_cle_ia", d.action === "poser" ? { p_user: U1, p_fournisseur: d.fournisseur, p_cle: d.cle } : { p_user: U1 }); return dire(200, { ok: true });
+      }
       if (!u.pathname.startsWith("/rest/v1")) return r.fulfill({ status: 200, headers: h, contentType: "application/json", body: "{}" });
       if (A.avant && await A.avant(q.method())) A.avant = null;
       const H = Object.fromEntries(["authorization", "content-type", "accept", "prefer"].filter(k => q.headers()[k]).map(k => [k, q.headers()[k]]));
@@ -116,6 +121,20 @@ assert.notStrictEqual(page, source);
       }
       const [d] = await Promise.all([A.p.waitForEvent("download"), A.p.click("[data-cp-tout]")]), j = JSON.parse(fs.readFileSync(await d.path(), "utf8")); assert.strictEqual(j.sauvegardes.filter(x => x.contenu).length, 3); assert.deepStrictEqual(j.messages, []); assert.ok(!JSON.stringify(j).includes(U2)); await A.fermer(); await B.fermer();
       await A.nouvelle("De trop", 5); await A.sync(); await A.ecran(); assert.match(await A.p.textContent("[data-cl-etat]"), /limite de ta formule/); await A.fermer(); assert.strictEqual((await A.sims())["De trop"], 5); await A.supprimer("De trop"); await A.sync(); console.log("ok  mon compte, et limite de la formule");
+    }
+    { // Clé d'IA personnelle : seulement en Pro ; refusée, posée, puis retirée. Elle n'est ni affichée, ni gardée sur l'appareil, ni dans l'export
+      const CLE = "sk-proj-" + "x".repeat(24) + "9876", mon = async X => { await X.p.evaluate(() => { BilanCompte.avecCompte("compte"); }); await X.p.waitForSelector("#cp-formule .list"); };
+      await mon(A); assert.strictEqual(await A.p.locator("#cp-cle").count(), 0, "pas en Gratuit"); await A.fermer(); await formule("pro", 30);
+      for (const [n, X] of [["ordi", A], ["tel", B]]) {
+        await mon(X); await X.p.click("#cp-cle summary"); await X.p.selectOption("#cp-four", "openai"); assert.match(await X.p.getAttribute("#cp-lien", "href"), /openai/);
+        await X.p.fill("#cp-val", "sk-mauvaise-cle"); if (cap) await X.p.screenshot({ path: `${cap}/cle-${n}.png` }); await X.p.click("#cp-cle-f [type=submit]"); await X.p.waitForSelector("#dialog .ia-msg.err"); assert.match(await X.p.textContent("#dialog .ia-msg"), /refuse cette clé/);
+        await X.p.fill("#cp-val", CLE); await X.p.click("#cp-cle-f [type=submit]"); await X.p.waitForSelector("[data-cp-cle-retirer]"); assert.match(await X.p.textContent("#cp-cle"), /OpenAI.*9876/s); if (cap) await X.p.screenshot({ path: `${cap}/cle-posee-${n}.png` });
+        assert.ok(await X.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const [d] = await Promise.all([X.p.waitForEvent("download"), X.p.click("[data-cp-tout]")]), t = fs.readFileSync(await d.path(), "utf8"); assert.strictEqual(JSON.parse(t).cle_ia.fin, "9876");
+        assert.ok(!(t + await X.p.content() + await X.p.evaluate(() => JSON.stringify(localStorage))).includes(CLE), "clé jamais gardée ici");
+        await X.p.click("[data-cp-cle-retirer]"); await X.p.waitForSelector("#cp-cle-f", { state: "attached" }); await X.fermer();
+      }
+      await formule("premium", -1); console.log("ok  clé d'IA personnelle");
     }
     { // Autre compte sur le même appareil : rien n'est envoyé ni mélangé sans nouvelle activation
       const n = (await base(U1)).length; await B.compte(U2); await B.sync(); assert.strictEqual((await base(U2)).length, 0); await B.ecran(); assert.strictEqual(await B.p.locator("[data-cl-active]").count(), 1); if (cap) await B.p.screenshot({ path: `${cap}/cloud-tel-activation.png` }); assert.strictEqual((await base(U1)).length, n); await B.fermer(); await B.compte(U1); await B.sync(); console.log("ok  changement de compte");

@@ -21,9 +21,10 @@ export interface Services extends Porte {
   enregistrer(user: string, projet: string, e: Ecriture): Promise<Projet | null>;
   effacerMessages(user: string, projet: string): Promise<void>;
   supprimer(user: string, projet: string): Promise<void>;
-  reserver(user: string): Promise<{ ok: boolean; id?: string; motif?: string }>;
+  reserver(user: string, perso?: boolean): Promise<{ ok: boolean; id?: string; motif?: string }>;
   terminer(id: string, statut: "ok" | "echec", s?: Conso): Promise<void>;
   annuler(id: string): Promise<void>; // appel que le fournisseur n'a pas servi : il ne compte pour personne
+  perso?(user: string): Promise<((e: Entree) => Promise<Sortie>) | null>; // l'IA de la personne, si elle a enregistré sa clé
   converser: ((e: Entree) => Promise<Sortie>) | null; // null tant que la clé de l'IA n'est pas posée
 }
 export const MESSAGE_MAX = 2000, MEMOIRE = 40;
@@ -48,7 +49,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (d.action === "ouvrir") {
       const p = d.projet ? projets.find((x) => x.id === d.projet) : projets[0] ?? await s.creer(user.id);
       if (!p) return absent();
-      return rep(200, { ia: !!s.converser, champs: CHAMPS, parcours: PARCOURS, projets: (projets.length ? projets : [p]).map(vue), projet: vue(p), messages: await s.messages(user.id, p.id) });
+      return rep(200, { ia: !!(s.converser || await s.perso?.(user.id)), champs: CHAMPS, parcours: PARCOURS, projets: (projets.length ? projets : [p]).map(vue), projet: vue(p), messages: await s.messages(user.id, p.id) });
     }
     const p = projets.find((x) => x.id === d.projet);
     if (!p) return absent();
@@ -88,14 +89,15 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     const simulation = lireSimulation(d.simulation);
     // Les réglages complets servent au serveur pour calculer ; l'IA n'en reçoit que les résultats
     const reglages = lireReglages(d.reglages), details = reglages && detailsPourIA(reglages);
-    if (!s.converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
+    const perso = await s.perso?.(user.id) ?? null, converser = perso ?? s.converser;
+    if (!converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
     const messages = (await s.messages(user.id, p.id)).slice(-MEMOIRE);
-    const res = await s.reserver(user.id);
+    const res = await s.reserver(user.id, !!perso);
     if (!res.ok || !res.id) return err(429, res.motif || "quota", "La limite de messages du jour est atteinte. Vous pouvez continuer à remplir le résumé à la main.");
     const dits = messages.filter((m) => m.auteur === "personne").map((m) => m.texte), fiches = choisirFiches(question, dits.at(-1));
     let conso: Conso | undefined;
     try {
-      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens, simulation, details, fiches });
+      const sortie = await converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens, simulation, details, fiches });
       conso = { modele: sortie.modele, entree: sortie.entree, sortie: sortie.sortie };
       const b = (sortie.brut && typeof sortie.brut === "object" ? sortie.brut : {}) as Record<string, unknown>;
       let reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 3500) : "";
@@ -117,7 +119,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       await s.terminer(res.id, "ok", conso).catch(() => {}); // le décompte est déjà fait : la réponse part quand même
       return n ? rep(200, { projet: vue(n), message: { auteur: "assistant", texte: reponse, choix }, refuses: ch.refuser }) : absent();
     } catch (e) {
-      const refus = nonServi(e);
+      const refus = nonServi(e, !!perso);
       if (refus) {
         if (refus.statut !== 429) console.error("assistant", (e as Error).message);
         await s.annuler(res.id).catch(() => {});

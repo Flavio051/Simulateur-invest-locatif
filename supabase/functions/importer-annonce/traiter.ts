@@ -9,10 +9,11 @@ import type { Entree } from "./modele.ts";
 export interface Reservation { ok: boolean; id?: string; reste?: number; motif?: string }
 export interface Services extends Porte {
   testeurs: string[];
-  reserver(user: string): Promise<Reservation>;
+  reserver(user: string, perso?: boolean): Promise<Reservation>;
   terminer(id: string, statut: "ok" | "echec", s?: Conso): Promise<void>;
   annuler(id: string): Promise<void>; // appel que le fournisseur n'a pas servi : il ne compte pour personne
   testSeul: boolean; // conditions du fournisseur : comptes de test seulement
+  perso?(user: string): Promise<((e: Entree) => Promise<Sortie>) | null>; // l'IA de la personne, si elle a enregistré sa clé
   extraire: ((e: Entree) => Promise<Sortie>) | null; // null tant que la clé de l'IA n'est pas posée
   lireLien: ((lien: string) => Promise<AnnonceCatalogue | null>) | null;
 }
@@ -25,8 +26,11 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
   const p = await passer(req, s, TAILLE_MAX, "Fichiers trop lourds : envoie moins de photos ou un PDF plus léger.");
   if (p instanceof Response) return p;
   const { user, corps: d, rep, err } = p, lireLien = s.lireLien && estTesteur(user, s.testeurs) ? s.lireLien : null;
-  if (!s.extraire) return err(503, "ia", "L'import avec l'IA n'est pas encore activé. Le copier-coller classique reste disponible.");
-  if (s.testSeul && !estTesteur(user, s.testeurs)) return err(403, "test", "L'import avec l'IA est en phase de test, réservé à quelques comptes. Le copier-coller classique reste disponible.");
+  let perso: Services["extraire"] = null;
+  try { perso = await s.perso?.(user.id) ?? null; } catch (e) { console.error("import", e instanceof Error ? e.message : "erreur"); return err(503, "base", "Le service ne répond pas. Réessaie dans un instant. Le copier-coller classique reste disponible."); }
+  const extraire = perso ?? s.extraire;
+  if (!extraire) return err(503, "ia", "L'import avec l'IA n'est pas encore activé. Le copier-coller classique reste disponible.");
+  if (!perso && s.testSeul && !estTesteur(user, s.testeurs)) return err(403, "test", "L'import avec l'IA est en phase de test, réservé à quelques comptes. Le copier-coller classique reste disponible.");
 
   let texte = typeof d.texte === "string" ? d.texte.trim().slice(0, TEXTE_MAX) : "";
   const photos = (Array.isArray(d.photos) ? d.photos : []).slice(0, PHOTOS_MAX);
@@ -39,10 +43,11 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     return url ? err(422, "lien", "Ce lien ne peut pas être lu directement. Ouvre l'annonce, copie toute la page et colle son texte ici.") : err(400, "vide", "Colle le texte de l'annonce, ou ajoute un PDF ou des photos.");
   }
 
-  const res = await s.reserver(user.id);
+  const res = await s.reserver(user.id, !!perso);
   if (!res.ok || !res.id) {
     return res.motif === "plafond" ? err(503, "plafond", "L'import avec l'IA a atteint sa limite du jour. Le copier-coller classique reste disponible.")
       : res.motif === "essais" ? err(429, "essais", "Trop d'analyses ont échoué sur ton compte aujourd'hui. Réessaie demain, ou utilise le copier-coller classique.")
+      : res.motif === "perso" ? err(429, "perso", "Tu as atteint 200 demandes en 24 heures avec ta clé personnelle. Réessaie demain.")
       : err(429, "quota", "Tu as utilisé toutes tes analyses IA du mois. Le copier-coller classique reste gratuit et illimité.");
   }
   const id = res.id;
@@ -57,12 +62,12 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       }
     }
     texte = sansCoordonnees(texte);
-    const sortie = await s.extraire({ texte, photos, pdf });
+    const sortie = await extraire({ texte, photos, pdf });
     const r = verifier(sortie.brut, texte, { photos: photos.length, pdf: !!pdf });
     await s.terminer(id, "ok", sortie);
     return rep(200, { ...r, annonce: annonce && { titre: annonce.titre, url: annonce.url, photos: annonce.photos, publieLe: annonce.publieLe, texte }, reste: res.reste });
   } catch (e) {
-    const refus = nonServi(e);
+    const refus = nonServi(e, !!perso);
     if (refus) {
       if (refus.statut !== 429) console.error("import", (e as Error).message);
       await s.annuler(id).catch(() => {});
@@ -73,7 +78,7 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (e instanceof TropLong) return err(413, "taille", "Ce PDF est trop long : garde seulement les pages de l'annonce.");
     if (e instanceof Illisible) return err(502, "illisible", "L'IA n'a pas pu lire cette annonce. Cette analyse n'est pas décomptée.");
     // Demande refusée alors que le texte seul passe : fichier abîmé, ou PDF protégé par un mot de passe
-    if ((pdf || photos.length) && e instanceof Error && /^gemini 400 /.test(e.message)) return err(422, "fichier", `L'IA n'a pas pu ouvrir ${pdf ? "ce PDF : il est peut-être protégé par un mot de passe" : "ces photos"}. ${pdf ? "Retire-le" : "Retire-les"} ou colle le texte de l'annonce. Cette analyse n'est pas décomptée.`);
+    if ((pdf || photos.length) && e instanceof Error && /^(gemini|openai) 400 /.test(e.message)) return err(422, "fichier", `L'IA n'a pas pu ouvrir ${pdf ? "ce PDF : il est peut-être protégé par un mot de passe" : "ces photos"}. ${pdf ? "Retire-le" : "Retire-les"} ou colle le texte de l'annonce. Cette analyse n'est pas décomptée.`);
     console.error("import", e instanceof Error ? e.name + " " + e.message.slice(0, 200) : "erreur"); // jamais le contenu de l'annonce
     return err(502, "service", "Le service d'analyse ne répond pas. Réessaie dans un instant : cette analyse n'est pas décomptée.");
   }

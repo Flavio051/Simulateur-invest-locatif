@@ -15,3 +15,7 @@ import_map = "./functions/veille/deno.json"
 [functions.assistant]
 verify_jwt = true
 import_map = "./functions/assistant/deno.json"
+
+[functions.cle-ia]
+verify_jwt = true
+import_map = "./functions/cle-ia/deno.json"

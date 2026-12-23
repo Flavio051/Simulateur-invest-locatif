@@ -1,4 +1,4 @@
-// Photos en grand format dans un vrai navigateur : node tests/photos.navigateur.js (demande Playwright) ; SUPABASE_JS=chemin/vers/supabase.js sert la bibliothèque depuis le disque ; CAPTURES=dossier enregistre les écrans.
+// Photos en grand format dans un vrai navigateur : node tests/photos.navigateur.js (demande Playwright) ; CAPTURES=dossier enregistre les écrans.
 const assert = require("assert"), fs = require("fs"), path = require("path"), http = require("http");
 const { chromium } = require("playwright");
 const racine = path.join(__dirname, ".."), cap = process.env.CAPTURES, TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -45,7 +45,6 @@ const FICHE = { id: "b1", titre: "T2", type: "appartement", prix: 120000, prixM2
     { // Recherche : la vignette s'agrandit, et la fiche donne accès à toutes les photos
       const ctx = await nav.newContext(TEL), p = await ctx.newPage(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
       await ctx.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: `window.BILAN_CONFIG={supabaseUrl:"https://projet.supabase.co",supabaseClePublique:"sb_publishable_test",lienActif:false,catalogueActif:true}` }));
-      if (process.env.SUPABASE_JS) await ctx.route("**/npm/@supabase/**", r => r.fulfill({ contentType: "text/javascript", headers: h, body: fs.readFileSync(process.env.SUPABASE_JS) }));
       await ctx.route("https://photos.test/**", r => r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#8fb3c9"/></svg>` }));
       await ctx.route("https://projet.supabase.co/**", r => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: h }) : r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify(/trouver-biens/.test(r.request().url()) ? r.request().postDataJSON().id ? { bien: FICHE } : { biens: [FICHE], lus: 1, total: 1, suite: null } : {}) }));
       await ctx.route("https://geo.api.gouv.fr/**", r => r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify([{ nom: "Reims", code: "51454", codeDepartement: "51", centre: { type: "Point", coordinates: [4.03, 49.25] } }]) }));

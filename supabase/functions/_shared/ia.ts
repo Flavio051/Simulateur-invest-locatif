@@ -34,7 +34,11 @@ export class Surcharge extends Error {}
 export class CleRefusee extends Error {}
 
 /** Le fournisseur n'a pas servi la demande : la vraie cause à afficher, et rien à décompter. Null pour toute autre erreur. */
-export function nonServi(e: unknown): { statut: number; code: string; message: string } | null {
+export function nonServi(e: unknown, perso = false): { statut: number; code: string; message: string } | null {
+  if (perso) { // clé de la personne : ni quota du site, ni repli
+    if (e instanceof Epuise) return { statut: 429, code: "perso", message: "Le fournisseur d'IA de la clé personnelle refuse la demande : limite atteinte ou crédit épuisé. C'est à vérifier sur le compte du fournisseur." };
+    if (e instanceof CleRefusee) return { statut: 503, code: "perso", message: "Le fournisseur d'IA refuse la clé personnelle. Elle est à remplacer ou à retirer dans « Mon compte »." };
+  }
   if (e instanceof Epuise) {
     return e.periode === "jour"
       ? { statut: 429, code: "epuise", message: "Le quota gratuit de l'IA est épuisé pour aujourd'hui. Il revient vers 9\u00a0h (heure de Paris)." }

@@ -100,7 +100,7 @@ Sur une base PostgreSQL locale vide, jamais sur Supabase :
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f tests/sauvegardes.sql
 node tests/cloud.test.js
 # Plusieurs appareils simulés : lancer PostgREST sur cette base (db-anon-role "anon", jwt-secret au choix), puis
-POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/supabase.js node tests/cloud.navigateur.js
+POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur.js
 ```
 
 ## « Assistant immobilier », en test
@@ -199,7 +199,7 @@ node tests/pro.test.js
 node tests/moteur.test.js
 node tests/copier-moteur.js --verifier
 node tests/analyse.test.js
-SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
+node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
 ```
@@ -244,6 +244,26 @@ Une analyse n'est décomptée que si elle réussit. Une analyse échouée n'est 
 insert into abonnements (user_id, formule, fin) values ('IDENTIFIANT', 'premium', now() + interval '1 month')
 on conflict (user_id) do update set formule = excluded.formule, fin = excluded.fin;
 ```
+
+## Clé d'IA personnelle (formule Pro)
+
+Une personne en Pro peut enregistrer sa clé Claude ou OpenAI dans « Mon compte ». L'import et l'assistant passent alors par son compte chez ce fournisseur, à ses frais, sans toucher à sa formule ni au plafond du site. Gemini n'est pas proposé : Google impose le palier payant pour une application offerte à des personnes en Europe, et le serveur ne peut pas vérifier le palier de leur compte.
+
+- La clé arrive une fois à la fonction `cle-ia`, qui l'essaie en lisant la fiche du modèle (gratuit), puis elle est chiffrée par Vault. La table `cles_ia` ne garde que le fournisseur et les 4 derniers caractères. Le navigateur ne peut plus jamais la relire.
+- Clé refusée ou crédit épuisé : la personne est prévenue. Jamais de repli sur la clé du site.
+- Retrait, remplacement ou suppression du compte : la clé chiffrée est effacée. Formule terminée : elle ne sert plus.
+- Modèles : `claude-opus-5-6` et `gpt-6.2-sol`, à changer avec `MODELE_PERSO_ANTHROPIC` et `MODELE_PERSO_OPENAI` (facultatifs). Limite : 200 demandes en 24 heures par compte.
+- Installer : migration `20261223030000_cle_personnelle.sql`, puis `cle-ia`, `assistant` et `importer-annonce`. Pour masquer l'écran : `clePersoActif: false`.
+
+## Ménage des données
+
+La migration `20261223020000_menage.sql` active `pg_cron` et lance `menage()` chaque nuit à 3 h 17 (heure universelle) : décomptes de l'IA de plus de 12 mois, journal de la veille et biens signalés déjà vus de plus de 3 mois. Comptes, projets, messages et simulations ne sont jamais effacés par cette tâche. Pour l'arrêter : `select cron.unschedule('menage');`.
+
+À la fin du contrat Regroupe Immo, à lancer à la main dans les 30 jours : `select public.effacer_fournisseur('regroupe-immo');`. Elle efface pour tous les comptes les favoris, les analyses récentes et les biens signalés venus de ce fournisseur. Les simulations déjà créées par les personnes restent : elles leur appartiennent.
+
+## Bibliothèques et polices
+
+Servies par le site depuis `lib/` (voir `lib/LISEZMOI.md`). `node tests/tiers.navigateur.js` vérifie qu'ouvrir le site ne contacte aucun autre serveur.
 
 ## Revenir en arrière
 
