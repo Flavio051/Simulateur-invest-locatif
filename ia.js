@@ -217,7 +217,8 @@ async function chercherBiens(suite) {
 /* Terrain ou local : ce qu'il faut vérifier, avec la même liste que l'assistant */
 function controles(b) {
   const V = racine.BilanAnalyse.verifications(b, { parcours: b.categorie === "terrain" ? "terrain" : "pro", criteres: {} }), ul = L => `<ul class="tr-v">${L.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
-  return `<p class="hint">Rendement et cash-flow ne sont pas calculés pour ce type de bien : le simulateur est fait pour les logements loués.</p><h3>À vérifier</h3>${ul(V.points)}<h3>Documents à demander</h3>${ul(V.documents)}<p>${V.liens.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join("<br>")}</p>`;
+  const louable = ["bureau", "local_commercial", "local_activite"].includes(b.categorie); // un terrain ou un fonds de commerce ne se calcule pas comme des murs loués
+  return `${louable ? `<p><button type="button" class="btn primary" data-pr-ouvrir="${+b.prix || ""}">Calculer la rentabilité</button></p>` : `<p class="hint">Rendement et cash-flow ne sont pas calculés pour ce type de bien.</p>`}<h3>À vérifier</h3>${ul(V.points)}<h3>Documents à demander</h3>${ul(V.documents)}<p>${V.liens.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join("<br>")}</p>`;
 }
 /* o : { retour, simuler, note } quand la fiche est ouverte depuis l'assistant, qui revient à sa propre liste */
 async function voirBien(id, o) {
