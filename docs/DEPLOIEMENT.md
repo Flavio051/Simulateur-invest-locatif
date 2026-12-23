@@ -109,7 +109,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur
 - Installe le serveur avant de mettre le site en ligne : sinon le bouton ouvre un message d'erreur.
 - Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
 - L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
-- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Jamais les simulations ni les profils emprunteurs.
+- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Quand on parle de sa simulation : ses résultats, sans son nom, son adresse ni ses notes. Jamais les profils emprunteurs.
 - La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
 - Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
@@ -159,6 +159,23 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur
 - Quand une simulation vient de la même annonce, l'analyse du bien reprend son loyer. Un loyer saisi dans l'analyse garde la priorité, et l'écart est affiché.
 - Aucune table à ajouter. Redéployer `assistant` avant le site.
 
+### Répondre à toute question, avec sources et calculs
+
+- L'assistant répond aux questions libres sur l'immobilier, le crédit et la fiscalité. `CONSIGNE` (`assistant/modele.ts`) fixe ses règles : répondre d'abord, dire ce qui dépend de la situation, ne pas se faire passer pour un conseiller.
+- `_shared/fiches.ts` contient les règles vérifiées sur des sites officiels, avec leur adresse et la date de vérification. Le serveur choisit au plus quatre fiches par question et ajoute lui-même les liens sous la réponse : l'IA n'écrit jamais d'adresse.
+- Un montant, un taux ou une surface absents des fiches, des calculs et de la conversation font retirer la phrase.
+- Mettre une fiche à jour : relire la page officielle, corriger `texte`, puis la date `verifie`. Après 180 jours, l'IA prévient que la règle est à revérifier. À surveiller : taux d'usure (chaque trimestre) et budget 2027, pas encore promulgué au 23/12/2026.
+- `_shared/calcul.ts` : l'IA choisit un calcul (mensualité, capacité d'emprunt, frais de notaire, rentabilité), le serveur l'exécute avec les seuls nombres donnés par la personne. Une seule demande à l'IA par message.
+- `_shared/moteur.js` est une copie exacte du moteur d'`index.html`. Après tout changement du moteur : `node tests/copier-moteur.js`. L'option `--verifier` échoue si la copie est périmée.
+- Les réglages de la simulation vont à notre serveur seulement, pour refaire le calcul. Google n'en reçoit que les résultats. Rien de plus n'est enregistré que la conversation.
+- Vercel AI SDK (gratuit, licence Apache 2.0) essayé et non ajouté : la réponse structurée, le second modèle et les messages de quota existent déjà ici, et il ne change pas la qualité des réponses.
+- Aucune table à ajouter. Redéployer `assistant` avant le site.
+
+### Terrains et locaux professionnels
+
+- « Trouver un investissement » propose les terrains, bureaux, locaux commerciaux, locaux d'activité et fonds de commerce. La fonction `trouver-biens` les acceptait déjà : rien à redéployer pour cela.
+- Leur fiche montre ce qu'il faut vérifier et demander (`verifications`, dans `analyse.js`), sans bouton « Simuler » : le moteur est fait pour des logements loués, et un rendement calculé avec serait faux.
+
 ### Données officielles
 
 - `_shared/officiel.ts` lit trois services publics, gratuits et sans clé, quand on analyse un bien. Rien n'est enregistré. Il faut redéployer `trouver-biens` et `assistant` avant le site ; aucune table à ajouter.
@@ -177,6 +194,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur
 (cd supabase/functions/assistant && deno test --allow-env . ../_shared)
 (cd supabase/functions/trouver-biens && deno test --allow-env)
 node tests/moteur.test.js
+node tests/copier-moteur.js --verifier
 node tests/analyse.test.js
 node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase

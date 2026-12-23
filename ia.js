@@ -143,6 +143,9 @@ async function analyser() {
 }
 /* ---------- Trouver un investissement (phase de test, comptes autorisés côté serveur) ---------- */
 const TROUVER = ecrans.recherche.titre;
+/* Le simulateur calcule des logements loués. Terrains et locaux professionnels se cherchent et se vérifient, sans rendement affiché. */
+const LOGEMENTS = [["appartement", "Appartement"], ["maison", "Maison"], ["immeuble", "Immeuble"]], PROS = [["bureau", "Bureau"], ["local_commercial", "Local commercial, boutique"], ["local_activite", "Entrepôt, atelier, local d'activité"], ["fonds_de_commerce", "Fonds de commerce"]];
+const TYPES_PRO = PROS.map(x => x[0]), calculable = t => !t || LOGEMENTS.some(x => x[0] === t);
 let rech = null, fiche = null, ficheNeuf;
 const erreurLieu = t => Object.assign(new Error(t), { dite: true });
 async function serveur(fonction, corps) {
@@ -165,22 +168,29 @@ async function lieu(t) {
   return { nom: arr ? `${L[0].nom} (${t})` : L.length > 1 ? `${L.length} communes (${t})` : `${L[0].nom} (${L[0].codeDepartement})`, q: { communes: arr ? [arr] : L.map(x => x.code) }, centre: c };
 }
 function ecranTrouver() {
-  const f = rech ? rech.saisie : {}, champ = (id, lab, ex) => `<div><label for="tr-${id}">${lab}</label><input class="txt" id="tr-${id}" inputmode="decimal" maxlength="10" value="${esc(f[id] || "")}" placeholder="${ex}"></div>`;
+  const f = rech ? rech.saisie : {}, op = ([v, t]) => `<option value="${v}"${f.type === v ? " selected" : ""}>${t}</option>`, champ = (id, lab, ex) => `<div><label for="tr-${id}">${lab}</label><input class="txt" id="tr-${id}" inputmode="decimal" maxlength="10" value="${esc(f[id] || "")}" placeholder="${ex}"></div>`;
   const choix = (id, lab, L) => `<div><label for="tr-${id}">${lab}</label><select class="selbox" id="tr-${id}">${L.map(([v, t]) => `<option value="${v}"${f[id] === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
   B.openModal(B.mHead(TROUVER) + `<form data-tr-form class="tr-f"><div class="tr-2"><label for="tr-lieu">Ville, code postal ou département</label><input class="txt" id="tr-lieu" required maxlength="80" value="${esc(f.lieu || "")}" placeholder="Reims, 51100 ou 51"></div>
-    ${choix("rayon", "Autour", [["", "Ce lieu seulement"], ["5", "5 km"], ["10", "10 km"], ["20", "20 km"], ["50", "50 km"]])}${choix("type", "Type de bien", [["", "Tous"], ["appartement", "Appartement"], ["maison", "Maison"], ["immeuble", "Immeuble"]])}
+    ${choix("rayon", "Autour", [["", "Ce lieu seulement"], ["5", "5 km"], ["10", "10 km"], ["20", "20 km"], ["50", "50 km"]])}<div><label for="tr-type">Type de bien</label><select class="selbox" id="tr-type"><optgroup label="Logement">${op(["", "Tous les logements"])}${LOGEMENTS.map(op).join("")}</optgroup><optgroup label="Terrain">${op(["terrain", "Terrain"])}</optgroup><optgroup label="Immobilier professionnel">${op(["pro", "Tous les locaux professionnels"])}${PROS.map(op).join("")}</optgroup></select></div>
     ${champ("prixMin", "Prix minimum (€)", "")}${champ("prixMax", "Prix maximum (€)", "")}${champ("surfaceMin", "Surface minimum (m²)", "")}${champ("surfaceMax", "Surface maximum (m²)", "")}${champ("piecesMin", "Pièces minimum", "")}${choix("neuf", "Neuf ou ancien", [["", "Les deux"], ["ancien", "Ancien"], ["neuf", "Neuf"]])}
     ${choix("dpe", "DPE", [["", "Tous"]].concat("BCDEF".split("").map(l => [l, l + " ou mieux"])))}
     <div class="ctas tr-2"><button type="submit" class="btn primary">Chercher</button></div></form><p class="msg ia-msg" aria-live="polite"></p><div id="tr-res"></div>
     <p class="note">Annonces fournies par Regroupe Immo, sans viager, enchères, résidences gérées ni biens sous compromis. « Neuf » regroupe les programmes neufs et les maisons à construire. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
-  if (rech && rech.biens) afficher();
+  adapterForm(); if (rech && rech.biens) afficher();
 }
+/* Pièces, neuf et DPE n'ont de sens que pour un logement ; pour un terrain, la surface est celle du terrain */
+function adapterForm() {
+  const t = $("#tr-type").value, bloc = id => $("#tr-" + id).parentElement;
+  for (const id of ["piecesMin", "neuf", "dpe"]) bloc(id).hidden = !calculable(t);
+  for (const [id, m] of [["surfaceMin", "minimum"], ["surfaceMax", "maximum"]]) bloc(id).querySelector("label").textContent = `Surface${t === "terrain" ? " du terrain" : ""} ${m} (m²)`;
+}
+const surfaceDe = b => b.categorie === "terrain" ? b.terrain : b.surface;
 function afficher() {
   const z = $("#tr-res"); if (!z) return; const R = rech, n = R.biens.length;
   const tete = n ? `${B.plural(n, "bien")}${R.dpe ? ` avec un DPE ${R.dpe} ou mieux, parmi ${B.plural(R.lus, "annonce")}` : R.total > n ? ` sur ${R.plafonne ? "plus de " : ""}${B.nf(0).format(R.total)}` : ""}` : R.suite ? "Aucun bien sur ces premières annonces" : "Aucun bien ne correspond";
   z.innerHTML = `<p class="hint">${esc(R.nom)} : ${tete}.</p>` + R.biens.map((b, i) => `<article class="tr-b">${b.photo ? `<img class="tr-p" data-photo tabindex="0" role="button" src="${esc(b.photo)}" alt="Agrandir la photo" loading="lazy" referrerpolicy="no-referrer">` : `<div class="tr-p">Sans photo</div>`}<div><h3>${esc(b.titre)}</h3>
-    <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p><p>${esc([b.ville, b.surface ? B.nf(1).format(b.surface) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : ""].filter(Boolean).join(" · "))}</p>
-    <p class="hint">${esc([b.sources.join(", "), B.jourLabel(b.depuis)].filter(Boolean).join(" · "))}</p><div class="ctas"><button type="button" class="btn sm" data-tr-voir="${i}">Voir et simuler</button></div></div></article>`).join("") + (R.suite ? `<div class="ctas"><button type="button" class="btn" data-tr-suite>Voir la suite</button></div>` : "");
+    <p><b>${B.eur(b.prix)}</b>${b.prixM2 ? ` · ${B.eur(b.prixM2)} / m²` : ""} ${B.dpeBadge(b.dpe)}</p><p>${esc([b.ville, surfaceDe(b) ? B.nf(1).format(surfaceDe(b)) + " m²" : "", b.pieces ? B.plural(b.pieces, "pièce") : ""].filter(Boolean).join(" · "))}</p>
+    <p class="hint">${esc([b.sources.join(", "), B.jourLabel(b.depuis)].filter(Boolean).join(" · "))}</p><div class="ctas"><button type="button" class="btn sm" data-tr-voir="${i}">${calculable(b.categorie || b.type) ? "Voir et simuler" : "Voir le bien"}</button></div></div></article>`).join("") + (R.suite ? `<div class="ctas"><button type="button" class="btn" data-tr-suite>Voir la suite</button></div>` : "");
 }
 async function chercherBiens(suite) {
   if (occupe) return; occupe = true;
@@ -189,10 +199,11 @@ async function chercherBiens(suite) {
     if (!suite) {
       const v = id => $("#tr-" + id).value.trim(), nb = id => { const x = parseFloat(v(id).replace(/\s/g, "").replace(",", ".")); return x > 0 ? x : undefined; }, saisie = {};
       for (const k of ["lieu", "rayon", "type", "prixMin", "prixMax", "surfaceMin", "surfaceMax", "piecesMin", "neuf", "dpe"]) saisie[k] = v(k);
+      const loge = calculable(saisie.type), sol = saisie.type === "terrain"; if (!loge) saisie.piecesMin = saisie.neuf = saisie.dpe = ""; // filtres cachés : jamais appliqués
       if (nb("prixMin") > nb("prixMax") || nb("surfaceMin") > nb("surfaceMax")) throw erreurLieu("Un minimum dépasse son maximum.");
       if (saisie.rayon && /^(\d{2}|97\d|2[ab])$/i.test(saisie.lieu)) throw erreurLieu("Pour chercher autour, indique une ville ou un code postal.");
       const l = await lieu(saisie.lieu), autour = saisie.rayon && l.centre;
-      const q = Object.assign({}, autour ? { lon: l.centre[0], lat: l.centre[1], rayonKm: +saisie.rayon } : l.q, { type: saisie.type || undefined, neuf: saisie.neuf || undefined, prixMin: nb("prixMin"), prixMax: nb("prixMax"), surfaceMin: nb("surfaceMin"), surfaceMax: nb("surfaceMax"), piecesMin: nb("piecesMin"), dpe: saisie.dpe || undefined });
+      const q = Object.assign({}, autour ? { lon: l.centre[0], lat: l.centre[1], rayonKm: +saisie.rayon } : l.q, { type: loge && saisie.type || undefined, types: loge ? undefined : saisie.type === "pro" ? TYPES_PRO : [saisie.type], neuf: saisie.neuf || undefined, prixMin: nb("prixMin"), prixMax: nb("prixMax"), [sol ? "terrainMin" : "surfaceMin"]: nb("surfaceMin"), [sol ? "terrainMax" : "surfaceMax"]: nb("surfaceMax"), piecesMin: loge ? nb("piecesMin") : undefined, dpe: saisie.dpe || undefined });
       const r = await serveur("trouver-biens", q);
       rech = { saisie, q, nom: l.nom + (autour ? ` et ${saisie.rayon} km autour` : ""), dpe: saisie.dpe, biens: r.biens, lus: r.lus, total: r.total, plafonne: r.plafonne, suite: r.suite };
     } else {
@@ -203,15 +214,20 @@ async function chercherBiens(suite) {
   } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Vérifie ton réseau et réessaie.", true); }
   finally { occupe = false; b.disabled = false; }
 }
+/* Terrain ou local : ce qu'il faut vérifier, avec la même liste que l'assistant */
+function controles(b) {
+  const V = racine.BilanAnalyse.verifications(b, { parcours: b.categorie === "terrain" ? "terrain" : "pro", criteres: {} }), ul = L => `<ul class="tr-v">${L.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
+  return `<p class="hint">Rendement et cash-flow ne sont pas calculés pour ce type de bien : le simulateur est fait pour les logements loués.</p><h3>À vérifier</h3>${ul(V.points)}<h3>Documents à demander</h3>${ul(V.documents)}<p>${V.liens.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join("<br>")}</p>`;
+}
 /* o : { retour, simuler, note } quand la fiche est ouverte depuis l'assistant, qui revient à sa propre liste */
 async function voirBien(id, o) {
   if (occupe) return; occupe = true; o = o || {}; dire("Lecture de l'annonce…");
   const n = ouverture;
   try {
-    const { bien: b } = await serveur("trouver-biens", { id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b; ficheNeuf = o.retour ? o.neuf : rech && rech.q.neuf;
-    B.openModal(B.mHead(b.titre) + (b.photos[0] ? `<div style="position:relative" data-photos="${esc(JSON.stringify(b.photos))}"><img data-photo tabindex="0" role="button" src="${esc(b.photos[0])}" alt="Agrandir la photo" referrerpolicy="no-referrer" style="display:block;width:100%;max-height:280px;object-fit:cover;border-radius:12px">${b.photos.length > 1 ? `<span class="fp-n" data-photo="0">Voir les ${b.photos.length} photos</span>` : ""}</div>` : "") + `<p><b>${B.eur(b.prix)}</b> · ${esc(b.ville)}${b.surface ? ` · ${B.nf(1).format(b.surface)} m²` : ""} ${B.dpeBadge(b.dpe)}</p>${b.retire ? `<p class="msg err">Ce bien n'est plus en vente.</p>` : ""}
+    const { bien: b } = await serveur("trouver-biens", { id }); if (n !== ouverture || document.querySelector("#modal").hidden) return; fiche = b; if (!calculable(b.categorie || b.type)) o = Object.assign({}, o, { simuler: false, horsCalcul: true }); ficheNeuf = o.retour ? o.neuf : rech && rech.q.neuf;
+    B.openModal(B.mHead(b.titre) + (b.photos[0] ? `<div style="position:relative" data-photos="${esc(JSON.stringify(b.photos))}"><img data-photo tabindex="0" role="button" src="${esc(b.photos[0])}" alt="Agrandir la photo" referrerpolicy="no-referrer" style="display:block;width:100%;max-height:280px;object-fit:cover;border-radius:12px">${b.photos.length > 1 ? `<span class="fp-n" data-photo="0">Voir les ${b.photos.length} photos</span>` : ""}</div>` : "") + `<p><b>${B.eur(b.prix)}</b> · ${esc(b.ville)}${surfaceDe(b) ? ` · ${B.nf(1).format(surfaceDe(b))} m²` : ""} ${B.dpeBadge(b.dpe)}</p>${b.retire ? `<p class="msg err">Ce bien n'est plus en vente.</p>` : ""}
       <div class="tr-d">${esc(b.description || "Pas de description.")}</div>
-      ${o.avis || ""}<div class="ctas">${o.simuler === false ? "" : `<button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button>`}${conf.importActif === false || o.retour ? "" : `<button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button>`}<button type="button" class="btn" ${o.retour || "data-tr-ouvrir"}>Retour aux résultats</button></div>
+      ${o.avis || (o.horsCalcul ? controles(b) : "")}<div class="ctas">${o.simuler === false ? "" : `<button type="button" class="btn primary" data-tr-simuler>Simuler ce bien</button>`}${conf.importActif === false || o.retour || o.horsCalcul ? "" : `<button type="button" class="btn" data-tr-ia>Analyser avec l'IA</button>`}<button type="button" class="btn" ${o.retour || "data-tr-ouvrir"}>Retour aux résultats</button></div>
       <p class="note">Annonce d'origine : ${b.liens.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(", ") || "lien non fourni"}.${o.simuler === false ? "" : ` « Simuler » n'utilise pas d'analyse IA : ${o.retour ? "vous vérifiez" : "tu vérifies"} les chiffres, puis le simulateur calcule.`}</p>`, { large: true });
   } catch (e) { if (n === ouverture) dire(e.dite ? e.message : "Le service ne répond pas. Réessaie.", true); }
   finally { occupe = false; }
@@ -220,7 +236,7 @@ if (conf.catalogueActif) for (const b of document.querySelectorAll("[data-tr-ouv
 document.addEventListener("click", async e => {
   const c = s => e.target.closest && e.target.closest(s);
   if (c("[data-ia-ouvrir]")) ouvrir();
-  else if (c("[data-tr-ouvrir]")) avecCompte("recherche");
+  else if (c("[data-tr-ouvrir]")) { const t = c("[data-tr-ouvrir]").dataset.trOuvrir; if (t && !(rech && !calculable(rech.saisie.type))) rech = { saisie: { type: t, lieu: rech ? rech.saisie.lieu : "" } }; avecCompte("recherche"); }
   else if (c("[data-tr-suite]")) chercherBiens(true);
   else if (c("[data-tr-voir]")) voirBien(rech.biens[+c("[data-tr-voir]").dataset.trVoir].id);
   else if (c("[data-tr-simuler]")) B.ouvrirRevue(depuisFiche(fiche, B.lireAnnonce, B.hoteDe, ficheNeuf));
@@ -229,7 +245,7 @@ document.addEventListener("click", async e => {
   else if (c("[data-ia-oter]")) { fichiers.splice(+c("[data-ia-oter]").dataset.iaOter, 1); listeFichiers(); }
   else if (c("[data-ia-sortir]")) { await (await charger()).auth.signOut({ scope: "local" }); connexion(); }
 });
-document.addEventListener("change", e => { if (e.target.id === "ia-fich") { ajouter(Array.from(e.target.files)); e.target.value = ""; } });
+document.addEventListener("change", e => { if (e.target.id === "tr-type") adapterForm(); if (e.target.id === "ia-fich") { ajouter(Array.from(e.target.files)); e.target.value = ""; } });
 document.addEventListener("submit", async e => {
   if (e.target.matches("[data-tr-form]")) { e.preventDefault(); return chercherBiens(false); }
   if (!e.target.matches("[data-ia-mail]")) return;

@@ -52,5 +52,5 @@ Deno.test("simulation seule : l'IA la reçoit, et un chiffre absent est retiré"
   const recu: string[] = [], s: Services = { ...memoire(), converser: (e) => { recu.push(toursDe(e).at(-1)!.texte); return Promise.resolve({ brut: { parcours: null, changements: [], choix: [], reponse: "Le cash-flow de la SCI est de 40 € par mois. L'impôt de sortie de 31,4 % n'y est pas. Il monterait à 900 € par mois." }, modele: "m", entree: 1, sortie: 1 }); } };
   const dem = async (d: unknown) => await (await traiter(new Request("https://f/", { method: "POST", headers: { origin: "https://site.fr", authorization: "Bearer a" }, body: JSON.stringify(d) }), s)).json();
   const projet = (await dem({ action: "ouvrir" })).projet.id, r = await dem({ action: "message", projet, texte: "Pourquoi la SCI ?", simulation: { chiffres: { prix: 187000 }, hypotheses: [], regimes: RG } });
-  assert.match(recu[0], /"simulation".*comparaison_des_regimes/); assert.match(r.message.texte, /40 € par mois\. L'impôt de sortie de 31,4 % n'y est pas\.\n\nJ'ai retiré.*le simulateur/s); assert.ok(!/900/.test(r.message.texte));
+  assert.match(recu[0], /"simulation".*comparaison_des_regimes/); assert.match(r.message.texte, /40 € par mois\. L'impôt de sortie de 31,4 % n'y est pas\.\n\nJ'ai retiré/s); assert.ok(!/900/.test(r.message.texte));
 });
