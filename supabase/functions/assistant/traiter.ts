@@ -1,6 +1,8 @@
 // Le déroulé d'une demande, sans dépendre de Supabase ni du modèle : tout passe par « Services », remplacé dans les tests.
 import { type Entree as Porte, estTesteur, passer } from "../_shared/porte.ts";
 import { bilan, CHAMPS, concerne, controler, type Criteres, nomDe, PARCOURS, type Parcours, saisir } from "../_shared/projet.ts";
+import { calculer, detailsPourIA, lireReglages } from "../_shared/calcul.ts";
+import { choisirFiches, FICHES, fichesPourIA, lignesSources, sansSources } from "../_shared/fiches.ts";
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
 import { lireBiens, lireSimulation, pourIA, sansChiffreInvente, simulationPourIA } from "../_shared/etude.ts";
 import { type Droits, pluriel } from "../_shared/formule.ts";
@@ -84,22 +86,30 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     const biens = lireBiens(d.biens);
     if (!biens) return err(400, "biens", "Ce bien n'a pas pu être transmis à l'assistant. Rouvrez son analyse et réessayez.");
     const simulation = lireSimulation(d.simulation);
+    // Les réglages complets servent au serveur pour calculer ; l'IA n'en reçoit que les résultats
+    const reglages = lireReglages(d.reglages), details = reglages && detailsPourIA(reglages);
     if (!s.converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
     const messages = (await s.messages(user.id, p.id)).slice(-MEMOIRE);
     const res = await s.reserver(user.id);
     if (!res.ok || !res.id) return err(429, res.motif || "quota", "La limite de messages du jour est atteinte. Vous pouvez continuer à remplir le résumé à la main.");
+    const dits = messages.filter((m) => m.auteur === "personne").map((m) => m.texte), fiches = choisirFiches(question, dits.at(-1));
     let conso: Conso | undefined;
     try {
-      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens, simulation });
+      const sortie = await s.converser({ parcours: p.parcours, criteres: p.criteres, bilan: bilan(p.parcours, p.criteres), messages, question, date, biens, simulation, details, fiches });
       conso = { modele: sortie.modele, entree: sortie.entree, sortie: sortie.sortie };
       const b = (sortie.brut && typeof sortie.brut === "object" ? sortie.brut : {}) as Record<string, unknown>;
-      let reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 4000) : "";
+      let reponse = typeof b.reponse === "string" ? b.reponse.trim().slice(0, 3500) : "";
       if (!reponse) throw new Illisible("vide", conso);
-      if (biens.length || simulation) {
-        const v = sansChiffreInvente(reponse, [JSON.stringify(pourIA(biens)), simulation ? JSON.stringify(simulationPourIA(simulation)) : "", Object.values(p.criteres).map((c) => c.valeur).join(" ; "), question, ...messages.filter((m) => m.auteur === "personne").map((m) => m.texte)]);
-        if (v.retirees) console.warn("assistant : phrases retirées,", v.retirees);
-        reponse = !v.retirees ? reponse : (v.texte ? v.texte + "\n\n" : "") + `J'ai retiré une partie de ma réponse : elle citait un chiffre absent des calculs. Les chiffres vérifiés sont dans ${biens.length ? "l'analyse du bien" : "le simulateur"}.`;
-      }
+      const projet = Object.values(p.criteres).map((c) => String(c.valeur)), regles = fichesPourIA(fiches, date).map((x) => x.texte);
+      // Tout chiffre cité doit venir des calculs, des fiches, du projet ou de la conversation, réponses déjà relues comprises
+      const donnees = [JSON.stringify(pourIA(biens)), simulation ? JSON.stringify(simulationPourIA(simulation)) : "", details ? JSON.stringify(details) : "", projet.join(" ; "), question, ...messages.map((m) => sansSources(m.texte))];
+      const v = sansChiffreInvente(reponse, [...donnees, ...regles]);
+      if (v.retirees) console.warn("assistant : phrases retirées,", v.retirees);
+      // Une fiche est citée si l'IA la déclare, ou si un chiffre de la réponse ne vient que d'elle
+      const declarees = Array.isArray(b.sources) ? b.sources : [];
+      const citees = FICHES.filter((x) => fiches.includes(x) && (declarees.includes(x.id) || (sansChiffreInvente(v.texte, donnees).retirees > 0 && sansChiffreInvente(v.texte, [...donnees, ...fiches.filter((y) => y !== x).map((y) => y.texte)]).retirees > 0)));
+      const calcul = calculer(b.calcul, { sources: [question, ...dits, ...projet, details ? JSON.stringify(simulation?.chiffres ?? {}) : ""], reglages });
+      reponse = [v.texte, v.retirees ? "J'ai retiré une partie de ma réponse : elle citait un chiffre que je ne peux pas vérifier." : "", calcul, lignesSources(citees.slice(0, 4))].filter(Boolean).join("\n\n").slice(0, 6000);
       const parcours = estParcours(b.parcours) ? b.parcours : null;
       const ch = controler(b.changements, question, parcours ?? p.parcours, p.criteres, date);
       const choix = (Array.isArray(b.choix) ? b.choix : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 60)).slice(0, 5);
