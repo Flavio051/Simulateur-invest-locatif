@@ -65,7 +65,7 @@ export function comparer(toutes: Vente[], c: Cible): Marche {
   const limites = [
     "Une vente passée ne dit rien de l'état du logement, de l'étage, de la vue ni des travaux.",
     rayon ? `Les distances partent de la position donnée${c.flou ? ", volontairement floue dans l'annonce" : ""}.` : "Sans position exacte, les ventes de toute la commune sont comparées.",
-    "Les ventes sont publiées avec environ six mois de retard.",
+    `La dernière vente publiée ici date du ${jusqua.split("-").reverse().join("/")} : l'État publie avec plusieurs mois de retard.`,
     "L'évolution des prix de la commune ne donne pas la variation de valeur de ce bien.",
   ];
   return {

@@ -20,6 +20,10 @@ import_map = "./functions/assistant/deno.json"
 verify_jwt = true
 import_map = "./functions/cle-ia/deno.json"
 
+[functions.suivi-prix]
+verify_jwt = false
+import_map = "./functions/suivi-prix/deno.json"
+
 [functions.portefeuille]
 verify_jwt = true
 import_map = "./functions/portefeuille/deno.json"

@@ -279,23 +279,42 @@ Pillr Data n'est pas branché : son contrat interdit de réafficher les données
 - Tables : `biens` (l'identité, stable), `biens_annonces` (les annonces d'un bien), `biens_evenements` (prix et changements datés), `biens_alertes`, `biens_marche` (dernières ventes lues). Un compte lit ses seules lignes ; seules les fonctions écrivent. `conversations.bien_id` relie une discussion à un bien. L'export du compte contient ces tables, la suppression du compte les efface.
 - Un événement est « confirmé » (daté par le fournisseur), « reconstruit » (constaté entre deux lectures, date approximative, rond vide sur la courbe) ou « saisi » (noté par la personne).
 - Deux biens ne sont jamais réunis d'office : la page montre les points communs et les différences, la personne décide.
-- Les prix sont relus quand la personne ouvre son portefeuille ou une fiche, au plus toutes les 12 heures dans la liste. Aucune lecture en arrière-plan, donc aucune annonce comptée sans visite. Les alertes s'affichent dans le site, sans e-mail.
+- Les prix sont relus quand la personne ouvre son portefeuille ou une fiche, au plus toutes les 12 heures dans la liste. Sans le relevé automatique ci-dessous, aucune lecture en arrière-plan. Les alertes s'affichent dans le site, sans e-mail.
 - « Chercher d'autres annonces de ce bien » lit jusqu'à 10 annonces : la fenêtre le dit avant.
 - Seule l'adresse de la première photo est conservée ; les autres sont relues à l'ouverture.
 - Nombre de biens par formule : `formules.biens_max`.
 - Fin du contrat Regroupe Immo : `effacer_fournisseur('regroupe-immo')` efface aussi ce qui vient de lui dans le portefeuille.
 
+### Relevé automatique des prix, prêt et éteint
+
+La fonction `suivi-prix` relit chaque jour les annonces suivies et note les changements avec leur date, même si personne n'ouvre le site. Un changement que le fournisseur ne date pas est ainsi connu à un jour près. Une annonce relue compte une fois par mois dans le quota, quel que soit le nombre de lectures.
+
+1. Fonction `suivi-prix` (sans vérification de jeton : elle vérifie son propre secret).
+2. Secrets Supabase : `SUIVI_SECRET` (au moins 32 caractères au hasard), `SUIVI_ACTIF` à `oui`, et si besoin `SUIVI_BIENS_JOUR` (100 biens par passage au plus). Seuls les comptes de `TESTEURS_CATALOGUE` sont relevés.
+3. Le même secret dans Vault sous le nom `suivi_secret`, l'extension `pg_net`, puis la tâche :
+
+```sql
+select cron.schedule('suivi-prix', '40 5 * * *', $$
+  select net.http_post(
+    url := 'https://REFERENCE.supabase.co/functions/v1/suivi-prix',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-suivi-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'suivi_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 120000)
+$$);
+```
+
+4. `suiviPrixActif: true` dans `config.js`. Pour éteindre : `SUIVI_ACTIF` à vide, et `select cron.unschedule('suivi-prix');`.
+
 ### Limites à connaître
 
 - Le fournisseur ne signale pas les changements d'agence : ils se notent à la main.
 - L'historique commence à la première observation du fournisseur, qui peut être postérieure à la mise en vente.
-- DVF : ventes publiées avec environ six mois de retard ; absentes en Alsace, en Moselle et à Mayotte ; rien sur l'état, l'étage ou la vue. Sous un nombre suffisant de ventes, aucun repère n'est affiché.
+- DVF : ventes publiées avec retard, la date de la dernière est affichée (au 23/12/2026, les fichiers géolocalisés vont de janvier 2021 à décembre 2025, mis à jour en mai 2026) ; absentes en Alsace, en Moselle et à Mayotte ; rien sur l'état, l'étage ou la vue. Sous un nombre suffisant de ventes, aucun repère n'est affiché.
 - Le repère indicatif est la moitié centrale des ventes comparables rapportée à la surface. Ce n'est pas une estimation d'expert.
 
 ### Tests
 
 ```sh
-deno test --allow-env supabase/functions/portefeuille supabase/functions/assistant/portefeuille.test.ts
+deno test --allow-env supabase/functions/portefeuille supabase/functions/suivi-prix supabase/functions/assistant/portefeuille.test.ts
 sh tests/base.sh
 node tests/portefeuille.navigateur.js   # ordinateur et téléphone, en mode démonstration
 ```
