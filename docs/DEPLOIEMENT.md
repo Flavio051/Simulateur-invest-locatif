@@ -193,12 +193,12 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 ### Tests
 
 ```sh
+node tests/pro.test.js
 (cd supabase/functions/assistant && deno test --allow-env . ../_shared)
 (cd supabase/functions/trouver-biens && deno test --allow-env)
 node tests/moteur.test.js
 node tests/copier-moteur.js --verifier
 node tests/analyse.test.js
-node tests/pro.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
