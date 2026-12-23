@@ -109,7 +109,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur
 - Installe le serveur avant de mettre le site en ligne : sinon le bouton ouvre un message d'erreur.
 - Réservé aux comptes de `TESTEURS_CATALOGUE`. Le bouton n'apparaît qu'après `?test=1`.
 - L'IA propose, le serveur décide (`_shared/projet.ts`) : une valeur n'est gardée comme « dite » que si le passage cité figure dans le dernier message et la contient. Sinon elle est « à confirmer », et elle ne remplace jamais une information déjà donnée.
-- Partent chez le fournisseur d'IA : le résumé du projet et les 40 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Quand on parle de sa simulation : ses résultats, sans son nom, son adresse ni ses notes. Jamais les profils emprunteurs.
+- Partent chez le fournisseur d'IA : le résumé du projet, les souvenirs utiles et les 24 derniers messages, sans les numéros de téléphone ni les adresses e-mail. Quand on parle d'un bien : ses chiffres calculés, sa ville, son type et son DPE, jamais le texte de l'annonce ni les photos. Quand on parle de sa simulation : ses résultats, sans son nom, son adresse ni ses notes. Jamais les profils emprunteurs.
 - La personne peut corriger, télécharger et supprimer ses projets. Supprimer son compte efface tout.
 - Coût réel : table `echanges_ia` (`jetons_entree`, `jetons_sortie`).
 - Avant l'ouverture au public : une politique de confidentialité qui cite ces échanges.
@@ -122,7 +122,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret node tests/cloud.navigateur
 - Vente : `repere()` résume les prix demandés par les annonces proches (cinq au moins). Ce n'est pas une estimation du bien, et l'écran le dit. La mise en relation avec un professionnel n'existe pas.
 - Le moteur de calcul ne sert qu'aux logements. Terrain, bureau, local, fonds de commerce, parking et vente : prix et prix au m² seulement, avec une liste fixe de vérifications et de documents (`verifications` dans `analyse.js`), jamais écrite par l'IA.
 
-### Page « Votre projet immobilier »
+### Page d'un projet
 
 - `espace.js` affiche ; les données et les actions restent dans `assistant.js`, qui signale chaque changement par l'événement `bilan-assistant`. Le site rouvre la dernière page utilisée sur l'appareil.
 - Ouvrir la page ne lance jamais de recherche : elle utiliserait le quota d'annonces. Les favoris sont relus chez le fournisseur.
@@ -202,6 +202,56 @@ node tests/analyse.test.js
 node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
+```
+
+## Espace de travail : tableau de bord, discussions, projets, mémoire
+
+### Ordre de mise en ligne
+
+1. Migrations `20261223020000_menage.sql` et `20261223030000_cle_personnelle.sql`, si elles manquent encore.
+2. Migration `20261223100000_espace_travail.sql`. Elle n'efface rien : les messages existants sont rangés dans une discussion par projet.
+3. Fonctions `trouver-biens` et `assistant`.
+4. Le site. Les anciennes fonctions ne connaissent pas les discussions : ne mets jamais le site en ligne avant elles.
+
+Aucune variable d'environnement nouvelle.
+
+### Connexion par mot de passe
+
+Supabase > Authentication > Sign In / Providers > Email : « Confirm email » reste allumé. Le site demande 8 caractères : mets la même longueur minimale côté Supabase. Tant qu'aucun service d'envoi (SMTP) n'est branché, Supabase n'écrit qu'aux membres du projet : un autre inscrit ne recevra pas sa confirmation.
+
+Les adresses de retour (Authentication > URL Configuration > Redirect URLs) doivent contenir `https://flavio051.github.io/Simulateur-invest-locatif/`.
+
+### « Continuer avec Google »
+
+Le bouton n'apparaît que si Google est vraiment allumé dans Supabase. Gratuit, sans carte bancaire.
+
+1. [Google Cloud Console](https://console.cloud.google.com/) : crée un projet, puis « APIs & services » > « OAuth consent screen » > « Get started ». Type d'utilisateurs : externe. Aucune autorisation spéciale à demander.
+2. « Credentials » > « Create Credentials » > « OAuth client ID », type « Web application ».
+3. « Authorized redirect URIs » : `https://nhwmhharoyzihnyvfngm.supabase.co/auth/v1/callback`.
+4. Copie l'identifiant et le code secret dans Supabase > Authentication > Sign In / Providers > Google, puis allume-le. Le code secret ne va nulle part ailleurs : ni dépôt, ni `config.js`, ni conversation.
+5. Tant que l'application Google est « en test », seuls les comptes ajoutés à la liste des testeurs peuvent entrer.
+
+### Règles
+
+- Une discussion existe sans projet. La rattacher, la déplacer ou la détacher ne copie rien. Ses critères ne passent au projet qu'avec l'accord de la personne, et y restent si elle détache ensuite la discussion.
+- Supprimer un projet garde ses discussions, détachées, sauf si la personne demande de les supprimer aussi.
+- Mémoire : discussion (messages et critères), projet (`souvenirs` avec `projet_id`), personne (`souvenirs` sans projet, toujours à confirmer). Tout se lit, se corrige et s'efface dans « Mémoire et paramètres » ou sur la page du projet.
+- Tables ajoutées : `comptes`, `conversations`, `souvenirs`, `recherches`, `projets_simulations`. Un compte lit ses seules lignes ; les écritures passent par les fonctions. Une clé étrangère double interdit de lier une ligne au projet d'un autre compte. Supprimer le compte efface tout ; l'export du compte les contient.
+- Créer projets et discussions est ouvert à tout compte. L'IA reste réservée à `TESTEURS_CATALOGUE`. `projets_max` vaut 100 pour chaque formule.
+- « Opportunités » : biens notés 80 ou plus dans la dernière recherche des projets actifs. Rien n'est inventé quand il n'y en a pas.
+
+### Mode démonstration
+
+`?demo=1` fait tourner le vrai code du serveur dans le navigateur (`demo/entree.ts`), avec une base dans localStorage, des annonces inventées et des réponses sans IA. Aucun appel réseau. Après un changement du serveur ou de `demo/` : `sh demo/construire.sh` (`--verifier` échoue s'il est périmé). `sh demo/apercu.sh dossier` prépare une copie autonome.
+
+### Tests
+
+```sh
+sh tests/base.sh                       # toutes les migrations et règles d'accès, PostgreSQL local
+node tests/demo.navigateur.js
+node tests/assistant.navigateur.js
+# Vrai service de connexion de Supabase, vraie base et vraies fonctions, sur cet ordinateur : voir tests/pile-locale.js
+GOTRUE=… POSTGREST=… MIGRATIONS_AUTH=… node tests/connexion.navigateur.js
 ```
 
 ## Alertes, prêtes et éteintes
