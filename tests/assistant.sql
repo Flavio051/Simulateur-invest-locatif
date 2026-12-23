@@ -1,4 +1,4 @@
--- Droits, écriture groupée et quotas de l'assistant. Base vide : base-locale.sql, puis les migrations, puis ce fichier (psql -v ON_ERROR_STOP=1)
+-- Droits, écriture groupée et quotas de l'assistant. Base vide : base-locale.sql, puis toutes les migrations dans l'ordre, puis ce fichier (psql -v ON_ERROR_STOP=1)
 begin;
 create function pg_temp.refuse(q text) returns void language plpgsql as $$
 begin
@@ -6,15 +6,16 @@ begin
   raise exception 'aurait dû être refusé : %', q;
 end $$;
 insert into public.projets (id, user_id) values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001');
+insert into public.conversations (id, user_id, projet_id) values ('20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001');
 
 set local role service_role;
-do $$ declare a uuid := '00000000-0000-0000-0000-000000000001'; b uuid := '00000000-0000-0000-0000-000000000002'; p uuid := '10000000-0000-0000-0000-000000000001'; r record; j jsonb; begin
-  select * into r from public.enregistrer_projet(a, p, 'residence', '{"zones":{"valeur":"Reims"},"apport":{"valeur":1}}', '{}', 'Bonjour', 'Où ?', '["Reims"]');
+do $$ declare a uuid := '00000000-0000-0000-0000-000000000001'; b uuid := '00000000-0000-0000-0000-000000000002'; p uuid := '10000000-0000-0000-0000-000000000001'; c uuid := '20000000-0000-0000-0000-000000000001'; r record; begin
+  assert public.enregistrer_echange(a, p, c, 'residence', '{"zones":{"valeur":"Reims"},"apport":{"valeur":1}}', '{}', 'Bonjour', 'Où ?', '["Reims"]', '[]'), 'échange enregistré'; select * into r from public.projets where id = p;
   assert r.parcours = 'residence' and r.criteres -> 'zones' ->> 'valeur' = 'Reims', 'critères posés';
-  select * into r from public.enregistrer_projet(a, p, null, '{}', '{apport}', null, null, null);
+  assert public.enregistrer_echange(a, p, null, null, '{}', '{apport}', null, null, null, null), 'modification sans message'; select * into r from public.projets where id = p;
   assert r.parcours = 'residence' and not r.criteres ? 'apport' and r.criteres ? 'zones', 'critère retiré, le reste gardé';
   assert (select count(*) from public.messages) = 2 and (select count(*) from public.criteres_historique) = 3, 'échange et historique';
-  assert not exists (select from public.enregistrer_projet(b, p, 'locatif', '{}', '{}', 'x', 'y', null)), 'projet d''un autre compte';
+  assert not public.enregistrer_echange(b, p, c, 'locatif', '{}', '{}', 'x', 'y', null, null) and not public.enregistrer_echange(b, p, null, 'locatif', '{}', '{}', null, null, null, null), 'projet d''un autre compte';
   assert (select count(*) from public.messages) = 2, 'rien écrit chez un autre';
   assert (public.reserver_echange(a, 2, 3) ->> 'ok')::boolean and (public.reserver_echange(a, 2, 3) ->> 'ok')::boolean, 'réservations';
   assert public.reserver_echange(a, 2, 3) ->> 'motif' = 'quota', 'limite du compte';
@@ -39,7 +40,7 @@ do $$ begin assert (select count(*) from public.projets) = 1 and (select count(*
 select pg_temp.refuse($q$ update public.projets set criteres = '{}' $q$), pg_temp.refuse($q$ delete from public.messages $q$), pg_temp.refuse($q$ update public.biens_suivis set commentaire = 'x' $q$), pg_temp.refuse($q$ delete from public.biens_suivis $q$), pg_temp.refuse($q$ update public.analyses_biens set ville = 'x' $q$), pg_temp.refuse($q$ delete from public.analyses_biens $q$),
   pg_temp.refuse($q$ insert into public.projets (user_id) values ('00000000-0000-0000-0000-000000000001') $q$), pg_temp.refuse($q$ delete from public.echanges_ia $q$),
   pg_temp.refuse($q$ select public.reserver_echange('00000000-0000-0000-0000-000000000001', 9, 9) $q$),
-  pg_temp.refuse($q$ select public.enregistrer_projet('00000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', null, '{}', '{}', null, null, null) $q$);
+  pg_temp.refuse($q$ select public.enregistrer_echange('00000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', null, null, '{}', '{}', null, null, null, null) $q$);
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002"}';
 do $$ begin assert (select count(*) from public.projets) + (select count(*) from public.messages) + (select count(*) from public.criteres_historique) + (select count(*) from public.biens_suivis) + (select count(*) from public.analyses_biens) = 0, 'rien d''un autre compte'; end $$;
 set local role anon;

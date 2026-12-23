@@ -1,4 +1,5 @@
 import { detailsPourIA, LISTE_REGIMES, SCHEMA_CALCUL } from "../_shared/calcul.ts";
+import type { contextePourIA } from "./espace.ts";
 import { sansCoordonnees } from "../_shared/coordonnees.ts";
 import { type BienEtudie, pourIA, type Simulation, simulationPourIA } from "../_shared/etude.ts";
 import { type Fiche, fichesPourIA, sansSources } from "../_shared/fiches.ts";
@@ -6,7 +7,7 @@ import type { Fournisseur, Sortie, Tour } from "../_shared/ia.ts";
 import { type Bilan, CHAMPS, concerne, type Criteres, nomDe, PARCOURS, type Parcours } from "../_shared/projet.ts";
 
 export type Message = Tour;
-export interface Entree { parcours: Parcours | null; criteres: Criteres; bilan: Bilan; messages: Message[]; question: string; date: string; biens?: BienEtudie[]; simulation?: Simulation | null; details?: ReturnType<typeof detailsPourIA>; fiches?: Fiche[] }
+export interface Entree { parcours: Parcours | null; criteres: Criteres; bilan: Bilan; messages: Message[]; question: string; date: string; biens?: BienEtudie[]; simulation?: Simulation | null; details?: ReturnType<typeof detailsPourIA>; fiches?: Fiche[]; contexte?: ReturnType<typeof contextePourIA>; nouvelle?: boolean }
 
 const LISTE = Object.keys(PARCOURS) as Parcours[];
 const ligne = (k: string, p: Parcours | null) => { const c = CHAMPS[k]; return `- ${k} : ${nomDe(k, p)}${c.unite ? ` (${c.unite})` : ""}${c.choix ? ` [${Object.entries(c.choix).map(([a, t]) => a === plat(t) ? a : `${a} = ${t}`).join(" | ")}]` : ""}`; };
@@ -97,6 +98,17 @@ C'est la simulation que la personne a réglée elle-même dans le simulateur. M�
 - Pour la SCI à l'IS, précise toujours que ce cash-flow est celui de la société et que l'impôt pour en sortir l'argent n'y est pas. Compare ensuite le gain total et l'impôt à la revente : un meilleur cash-flow n'est pas un meilleur résultat.
 - Appuie-toi sur « regles_de_lecture » et sur les fiches. Dis quel régime ressort des calculs et ce qui pourrait changer ce résultat, puis conseille en une phrase de faire valider le choix par un expert-comptable.
 
+# Mémoire
+- « discussion » dit si l'échange appartient à un projet. Sans projet, ce que tu notes reste dans cette discussion : dis au besoin que « Créer un projet » permet de le garder et de chercher des biens.
+- « projet », « decisions_du_projet », « analyses_precedentes », « simulations_du_projet », « favoris » et « derniere_recherche » viennent de ce projet seulement. Appuie-toi dessus sans les réciter, et ne redemande rien de ce qu'ils contiennent. Tu ne connais aucun autre projet ni aucune autre discussion : si on t'en parle, invite à l'ouvrir ou à redire l'essentiel.
+- « preferences_generales » : ce que la personne veut pour tous ses projets. Le projet passe d'abord en cas de désaccord.
+- « memoire » : ce qui mérite d'être retenu dans le dernier message et qui n'entre dans aucun champ. Deux éléments au plus, souvent aucun.
+  - portee « projet » : une décision prise (« j'écarte le T3 », « je négocie à partir de 180 000 € »). Jamais sans projet.
+  - portee « general » : une préférence durable, valable pour tous ses projets (« je ne veux jamais de gros travaux »). Le site demande à la personne de confirmer : n'annonce pas que c'est retenu.
+  - texte : une phrase courte à la troisième personne. citation : le passage exact du dernier message.
+  - Jamais de santé, religion, origine, opinion, identité ni coordonnées.
+- « titre » : si « premier_message » est vrai, un titre de trois à six mots pour la discussion, sans guillemets. Sinon, un texte vide.
+
 # Champs à remplir
 « changements » contient uniquement ce que le dernier message de la personne ajoute, corrige, confirme ou retire. Sinon, une liste vide.
 - valeur : le texte à enregistrer, court et au format du champ. Nombre : chiffres seuls (« 250 k€ » donne « 250000 »). Choix : l'un des mots entre crochets. null pour retirer une information dont la personne ne veut plus.
@@ -127,13 +139,15 @@ export const SCHEMA = objet({
   choix: { type: "array", items: { type: "string" } },
   sources: { type: "array", items: { type: "string" } },
   calcul: SCHEMA_CALCUL,
+  memoire: { type: "array", items: objet({ portee: { type: "string", enum: ["projet", "general"] }, texte: { type: "string" }, citation: { type: "string" } }) },
+  titre: { type: "string" },
 });
 
 const OUVERTURE: Message[] = [{ auteur: "personne", texte: "Bonjour" }, { auteur: "assistant", texte: "Bonjour ! Je suis l'assistant IA de Bilan Locatif. Quel est votre projet immobilier aujourd'hui ?" }];
 
 export function toursDe(e: Entree): Tour[] {
   const projet_actuel = Object.fromEntries(Object.entries(e.criteres).filter(([k]) => concerne(k, e.parcours)).map(([k, c]) => [k, { valeur: c.valeur, importance: c.importance }]));
-  const etat = { date: e.date.slice(0, 10), parcours: e.parcours, projet_actuel, manque: e.bilan.manque, a_confirmer: e.bilan.aConfirmer, alertes: e.bilan.alertes, recherche_annonces: e.bilan.sansAnnonce ?? "possible", ...(e.biens?.length ? { biens_etudies: pourIA(e.biens) } : {}), ...(e.simulation ? { simulation: simulationPourIA(e.simulation) } : {}), ...(e.details ? { details_du_simulateur: e.details } : {}), ...(e.fiches?.length ? { fiches: fichesPourIA(e.fiches, e.date) } : {}) };
+  const etat = { date: e.date.slice(0, 10), ...(e.contexte ?? {}), ...(e.nouvelle ? { premier_message: true } : {}), parcours: e.parcours, projet_actuel, manque: e.bilan.manque, a_confirmer: e.bilan.aConfirmer, alertes: e.bilan.alertes, recherche_annonces: e.contexte?.discussion === "sans projet" ? "demande de créer d'abord un projet, d'un clic, à partir de cette discussion" : e.bilan.sansAnnonce ?? "possible", ...(e.biens?.length ? { biens_etudies: pourIA(e.biens) } : {}), ...(e.simulation ? { simulation: simulationPourIA(e.simulation) } : {}), ...(e.details ? { details_du_simulateur: e.details } : {}), ...(e.fiches?.length ? { fiches: fichesPourIA(e.fiches, e.date) } : {}) };
   // L'état change à chaque tour : il va à la fin, pour que le début reste en cache
   return [...OUVERTURE, ...e.messages.map((m) => ({ auteur: m.auteur, texte: m.auteur === "assistant" ? sansSources(m.texte) : m.texte })), { auteur: "personne" as const, texte: `<etat>\n${JSON.stringify(etat)}\n</etat>\n\n<dernier_message>\n${e.question}\n</dernier_message>` }]
     .map((t) => ({ auteur: t.auteur, texte: sansCoordonnees(t.texte) })); // téléphone et e-mail ne servent pas à la recherche

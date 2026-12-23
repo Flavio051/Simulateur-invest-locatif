@@ -16,12 +16,12 @@ const note = (bon: boolean, t: string) => { if (!bon) rates++; console.log((bon 
 for (const sc of SCENARIOS) {
   const s = { ...memoire(), converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) };
   const dem = async (c: unknown) => await (await traiter(new Request("https://f/", { method: "POST", headers: { origin: "https://site.fr", authorization: "Bearer a" }, body: JSON.stringify(c) }), s)).json();
-  let p: Projet = (await dem({ action: "ouvrir" })).projet;
+  let p: Projet = (await dem({ action: "creer" })).projet; let conversation: string | undefined;
   console.log("\n# " + sc.nom);
   for (const x of sc.echange) {
-    const r = await dem({ action: "message", projet: p.id, texte: x.dit });
+    const r = await dem({ action: "message", projet: p.id, conversation, texte: x.dit });
     if (r.erreur) { note(false, r.erreur.message); break; }
-    p = r.projet; console.log(`  > ${x.dit}\n  < ${r.message.texte}`);
+    p = r.projet; conversation = r.conversation.id; console.log(`  > ${x.dit}\n  < ${r.message.texte}`);
   }
   note(p.parcours === sc.parcours, `parcours : ${p.parcours}`);
   for (const [k, m] of Object.entries(sc.attendu)) note(m.test(String(p.criteres[k]?.valeur)), `${k} : ${p.criteres[k]?.valeur ?? "absent"}`);

@@ -9,10 +9,14 @@ import { lireDemande, secteur } from "../_shared/officiel.ts";
 import { noter } from "../_shared/note.ts";
 import { attenteDe, type Elargi, ELARGIR, rechercher, type Source } from "../_shared/recherche.ts";
 
-export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null }
+export interface Suivi { ref: string; statut: "favori" | "ecarte"; commentaire: string; loyer: number | null; apercu?: { type?: string; ville?: string; prix?: number } }
 export interface Analyse { ref: string; type: string; ville: string; chiffres: BienEtudie["chiffres"]; date: string }
-export const ECARTES_MAX = 500, ANALYSES_MAX = 20;
+/** Ce qui reste d'une recherche : ses critères, son résultat, et les biens les mieux notés, sans texte ni photo. */
+export interface Trace { resume: { total: number | null; lus: number; retenus: number; lieux: string[]; filtres: string[] }; biens: Array<{ ref: string; type: string; ville: string; prix: number; note: number }> }
+export const RECHERCHES_MAX = 20, ECARTES_MAX = 500, ANALYSES_MAX = 20;
 const REF = /^[0-9a-f-]{36}$/i;
+const court = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\s<>]+/g, " ").trim().slice(0, max) : "";
+const apercuDe = (x: unknown): Suivi["apercu"] | null => { const a = x as Record<string, unknown> | null; return a && typeof a === "object" && typeof a.prix === "number" && a.prix > 0 && a.prix < 1e9 ? { type: court(a.type, 40), ville: court(a.ville, 80), prix: Math.round(a.prix) } : null; };
 const sansContact = (f: Fiche) => ({ ...f, texte: sansCoordonnees(f.texte), description: sansCoordonnees(f.description) });
 
 export interface Services extends Entree { testeurs: string[]; cle: string; appel?: typeof fetch;
@@ -22,6 +26,7 @@ export interface Services extends Entree { testeurs: string[]; cle: string; appe
   suivis(user: string, projet: string): Promise<Suivi[]>;
   suivre(user: string, projet: string, s: Suivi): Promise<void>;
   oublier(user: string, projet: string, ref: string | null): Promise<void>; // null : tous les biens écartés
+  noterRecherche(user: string, projet: string, r: Trace, max: number): Promise<void>; // au-delà de max, les plus anciennes partent
   analyses(user: string, projet: string): Promise<Analyse[]>; // les plus récentes d'abord
   garderAnalyse(user: string, projet: string, a: Omit<Analyse, "date">, max: number): Promise<void>; // au-delà de max, les plus anciennes partent
 }
@@ -47,9 +52,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (avant?.statut !== statut && L.filter((x) => x.statut === statut).length >= (statut === "favori" ? droits.favoris_max : ECARTES_MAX)) return err(409, "limite", statut === "favori" ? `Votre formule permet ${pluriel(droits.favoris_max, "favori")} par projet. Retirez-en un pour en ajouter un autre.` : "Trop de biens écartés dans ce projet. Réaffichez-les pour repartir de zéro.");
     if (d.loyer !== undefined && d.loyer !== null && !(Number.isInteger(d.loyer) && d.loyer > 0 && d.loyer <= 100000)) return err(422, "valeur", "Ce loyer ne convient pas : indiquez un montant par mois, sans centimes.");
     if (d.commentaire !== undefined && (typeof d.commentaire !== "string" || d.commentaire.length > 1000)) return err(422, "valeur", "Note trop longue : 1 000 caractères au plus.");
-    const suivi: Suivi = { ref: d.bien, statut, commentaire: d.commentaire === undefined ? avant?.commentaire ?? "" : d.commentaire.trim(), loyer: d.loyer === undefined ? avant?.loyer ?? null : d.loyer };
+    const suivi: Suivi = { ref: d.bien, statut, commentaire: d.commentaire === undefined ? avant?.commentaire ?? "" : d.commentaire.trim(), loyer: d.loyer === undefined ? avant?.loyer ?? null : d.loyer, apercu: apercuDe(d.apercu) ?? avant?.apercu ?? {} };
     await s.suivre(user.id, projet, suivi);
-    return rep(200, { suivi });
+    const { apercu: _, ...vu } = suivi;
+    return rep(200, { suivi: vu });
   }
   // Les favoris sont relus chez le fournisseur : prix du jour, et annonces retirées signalées. Une annonce déjà vue n'est pas décomptée deux fois.
   async function favoris(projet: string, p: { parcours: Parcours | null; criteres: Criteres }): Promise<Response> {
@@ -91,6 +97,11 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       const suites = Array.isArray(d.suite) ? d.suite.slice(0, 4).map((x: unknown) => typeof x === "string" && x ? x : null) : null;
       const suivis = await s.suivis(user.id, id);
       const r = await rechercher(p.parcours, p.criteres, elargir, suites, source, s.appel, new Date(), new Set(suivis.filter((x) => x.statut === "ecarte").map((x) => x.ref)));
+      if (!suites) { // la première page seulement : « Voir d'autres annonces » continue la même recherche
+        const biens = r.biens.filter((b) => b.avis.note !== null).sort((x, y) => y.avis.note! - x.avis.note!).slice(0, 10).map((b) => ({ ref: b.id, type: court(b.type, 40), ville: court(b.ville, 80), prix: Math.round(b.prix), note: b.avis.note! }));
+        const trace: Trace = { resume: { total: r.total, lus: r.lus, retenus: r.biens.length, lieux: r.lieux.slice(0, 8).map((x) => court(x, 60)), filtres: r.filtres.slice(0, 12).map((x) => court(x, 80)) }, biens };
+        await s.noterRecherche(user.id, id, trace, RECHERCHES_MAX).catch((e) => console.error("recherche", e instanceof Error ? e.message.slice(0, 200) : "erreur")); // le résultat part quand même
+      }
       return rep(200, { ...r, favoris: suivis.filter((x) => x.statut === "favori") });
     }
     const q = parametres(d);

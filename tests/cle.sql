@@ -37,7 +37,7 @@ do $$ declare b uuid := '00000000-0000-0000-0000-000000000002'; p uuid; r jsonb;
   insert into public.analyses_ia (user_id, cree_le) values (b, now() - interval '13 months');
   insert into public.veilles (lance_le) values (now() - interval '4 months'), (now());
   insert into public.projets (user_id) values (b) returning id into p;
-  insert into public.messages (projet_id, user_id, auteur, texte, cree_le) values (p, b, 'personne', 'ancien', now() - interval '3 years');
+  insert into public.conversations (id, user_id, projet_id) values (p, b, p); insert into public.messages (conversation_id, user_id, auteur, texte, cree_le) values (p, b, 'personne', 'ancien', now() - interval '3 years');
   insert into public.biens_suivis (projet_id, user_id, ref, statut) values (p, b, 'r1', 'favori'); insert into public.biens_suivis (projet_id, user_id, source, ref, statut) values (p, b, 'autre', 'r2', 'favori');
   r := public.menage(); assert r = '{"analyses_ia":1,"echanges_ia":1,"veilles":1,"correspondances":0}', r::text;
   assert (select count(*) from public.messages) = 1, 'les conversations restent';
