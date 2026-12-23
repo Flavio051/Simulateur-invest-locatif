@@ -551,7 +551,7 @@ let prevu = 0; racine.addEventListener("bilan-assistant", () => {
   }, 0);
 });
 racine.addEventListener("bilan-simulation", () => { if (ici()) aller("simulateur"); });
-racine.addEventListener("bilan-connexion", ev => { if (ev.detail.mdp && ici() && etat === "pret") return; if (!ev.detail.fenetre) aller(ici() && route.id ? route : "tableau", true); });
+racine.addEventListener("bilan-connexion", ev => { if (ev.detail.mdp && ici() && etat === "pret") return; if (!ev.detail.fenetre) aller(ici() && (route.id || route.page === "portefeuille") ? route : "tableau", true); });
 racine.addEventListener("bilan-deconnexion", () => { A.vider(); dossier = moi = histo = trouvees = null; cherche = ""; $("#es-cherche").value = ""; if (!volet.hidden) fermerVolet(); if (ici()) { route = { page: "tableau", id: "", sous: "" }; noterAdresse(route, true); etat = "connexion"; page.innerHTML = ""; dessiner(); } else etat = "vide"; });
 racine.addEventListener("popstate", ev => { const r = lireRoute(ev.state && ev.state.espace) || lireRoute(location.hash); if (r) montrer(r); else if (!/^#./.test(location.hash) && ici()) montrer({ page: "simulateur" }); });
 document.addEventListener("click", ev => { if (ici() && ev.target.closest && ev.target.closest("[data-mm]:not([data-mm=''])")) aller("simulateur"); });
