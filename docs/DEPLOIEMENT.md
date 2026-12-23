@@ -174,7 +174,9 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 ### Terrains et locaux professionnels
 
 - « Trouver un investissement » propose les terrains, bureaux, locaux commerciaux, locaux d'activité et fonds de commerce. La fonction `trouver-biens` les acceptait déjà : rien à redéployer pour cela.
-- Leur fiche montre ce qu'il faut vérifier et demander (`verifications`, dans `analyse.js`), sans bouton « Simuler » : le moteur est fait pour des logements loués, et un rendement calculé avec serait faux.
+- Leur fiche montre ce qu'il faut vérifier et demander (`verifications`, dans `analyse.js`), sans bouton « Simuler » : le simulateur est fait pour des logements loués.
+- Bureaux, locaux commerciaux et locaux d'activité ont leur propre calcul, dans `pro.js`. Il appelle le moteur sans le modifier, avec chaque charge écrite, et ajoute les règles de ces locaux : taxe foncière au locataire selon le bail, mois vides, travaux d'amélioration non déductibles (BOI-RFPI-BASE-20-30-20), contribution sur les revenus locatifs de 2,5 % en SCI. Elle est retirée sans être déduite de l'impôt sur les sociétés : sa déductibilité n'a pas été vérifiée.
+- Non calculés, et dits à l'écran : TVA, terrains et fonds de commerce. Rien n'est enregistré ni envoyé.
 
 ### Données officielles
 
@@ -196,6 +198,7 @@ POSTGREST=http://localhost:3999 SECRET=le-jwt-secret SUPABASE_JS=chemin/vers/sup
 node tests/moteur.test.js
 node tests/copier-moteur.js --verifier
 node tests/analyse.test.js
+node tests/pro.test.js
 SUPABASE_JS=chemin/vers/supabase.js node tests/assistant.navigateur.js
 # Base PostgreSQL locale vide, jamais Supabase
 psql -v ON_ERROR_STOP=1 -f tests/base-locale.sql -f supabase/migrations/20261222150000_import_ia.sql -f supabase/migrations/20261222170000_sauvegardes.sql -f supabase/migrations/20261222180000_assistant.sql -f supabase/migrations/20261222210000_biens_suivis.sql -f supabase/migrations/20261222230000_parcours.sql -f supabase/migrations/20261222231000_analyses.sql -f tests/assistant.sql
