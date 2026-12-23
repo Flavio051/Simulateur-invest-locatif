@@ -7,7 +7,7 @@ export const STATUTS = { actif: "Actif", pause: "En pause", termine: "Terminé" 
 export type Statut = keyof typeof STATUTS;
 export interface Projet { id: string; nom: string; description: string; statut: Statut; parcours: Parcours | null; criteres: Criteres; cree_le: string; modifie_le: string }
 /** projet_id vide : discussion indépendante. parcours et criteres : ce qui y a été noté, sans projet pour l'accueillir. */
-export interface Conversation { id: string; titre: string; projet_id: string | null; parcours: Parcours | null; criteres: Criteres; cree_le: string; modifie_le: string }
+export interface Conversation { id: string; titre: string; projet_id: string | null; bien_id?: string | null; parcours: Parcours | null; criteres: Criteres; cree_le: string; modifie_le: string } // bien_id : bien du portefeuille dont parle la discussion
 /** projet_id vide : préférence valable partout, utilisée seulement une fois confirmée. */
 export interface Souvenir { id: number; projet_id: string | null; conversation_id?: string | null; texte: string; origine: "dit" | "saisi"; confirme: boolean; cree_le: string }
 export interface BienTrouve { ref: string; type: string; ville: string; prix: number; note: number }
@@ -24,7 +24,7 @@ export const ligne = (v: unknown, max: number) => typeof v === "string" ? v.repl
 export const vueProjet = (p: Projet) => ({ ...p, bilan: bilan(p.parcours, p.criteres) });
 /** Le résumé d'une discussion sans projet : même forme qu'un projet, mais rien n'est partagé avec les autres discussions. */
 export const vueLibre = (c: Conversation | null) => ({ id: "libre-" + (c?.id ?? "nouvelle"), libre: true, nom: "", description: "", statut: "actif" as Statut, parcours: c?.parcours ?? null, criteres: c?.criteres ?? {}, cree_le: c?.cree_le ?? "", modifie_le: c?.modifie_le ?? "", bilan: bilan(c?.parcours ?? null, c?.criteres ?? {}) });
-export const vueConversation = ({ id, titre, projet_id, cree_le, modifie_le }: Conversation) => ({ id, titre, projet_id, cree_le, modifie_le });
+export const vueConversation = ({ id, titre, projet_id, bien_id, cree_le, modifie_le }: Conversation) => ({ id, titre, projet_id, bien_id: bien_id ?? null, cree_le, modifie_le });
 
 /** Titre d'une nouvelle discussion : celui de l'IA s'il est court et propre, sinon le début du premier message. */
 export function titreDe(question: string, propose: unknown): string {

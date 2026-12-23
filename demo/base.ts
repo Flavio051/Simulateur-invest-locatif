@@ -2,11 +2,12 @@
 // « etat » est un simple objet : la démonstration le garde dans le navigateur, les tests le jettent.
 import type { Conversation, Dossier, Projet, Services, Souvenir } from "../supabase/functions/assistant/traiter.ts";
 import type { Services as Recherche } from "../supabase/functions/trouver-biens/traiter.ts";
+import { type Coffre, coffre, coffreVide } from "./portefeuille.ts";
 import type { Droits } from "../supabase/functions/_shared/formule.ts";
 
 type A<T> = T & { user: string };
 export interface Etat {
-  n: number;
+  n: number; coffre: Coffre; ancre: number; decalage: number; // ancre et decalage : horloge de la démonstration
   comptes: Record<string, { prenom: string; nom: string }>;
   projets: A<Projet>[]; conversations: A<Conversation>[]; souvenirs: A<Souvenir>[];
   messages: A<{ conversation: string; auteur: "personne" | "assistant"; texte: string; choix: string[] }>[];
@@ -14,11 +15,12 @@ export interface Etat {
   analyses: A<Dossier["analyses"][number]>[]; recherches: A<Dossier["recherches"][number]>[]; simulations: A<Dossier["simulations"][number]>[];
   suivis: A<Dossier["suivis"][number] & { loyer: number | null }>[];
 }
-export const etatVide = (): Etat => ({ n: 0, comptes: {}, projets: [], conversations: [], souvenirs: [], messages: [], historique: [], analyses: [], recherches: [], simulations: [], suivis: [] });
+export const etatVide = (): Etat => ({ n: 0, coffre: coffreVide(), ancre: Date.now(), decalage: 0, comptes: {}, projets: [], conversations: [], souvenirs: [], messages: [], historique: [], analyses: [], recherches: [], simulations: [], suivis: [] });
 
 type DeBase = Omit<Services, "origines" | "testeurs" | "utilisateur" | "reserver" | "terminer" | "annuler" | "perso" | "converser">;
 type DeRecherche = Pick<Recherche, "projet" | "suivis" | "suivre" | "oublier" | "analyses" | "garderAnalyse" | "noterRecherche">;
-export function base(e: Etat, droits: () => Promise<Droits>, change: () => void = () => {}): { espace: DeBase; recherche: DeRecherche } {
+export function base(e: Etat, droits: () => Promise<Droits>, change: () => void = () => {}, maintenant: () => string = () => new Date().toISOString()): { espace: DeBase; recherche: DeRecherche; portefeuille: ReturnType<typeof coffre> } {
+  const pf = coffre(e.coffre, maintenant, change);
   const copie = <T>(x: T): T => structuredClone(x), le = () => new Date().toISOString();
   const fait = <T>(x: T): Promise<T> => { change(); return Promise.resolve(copie(x)); }, lu = <T>(x: T): Promise<T> => Promise.resolve(copie(x));
   const nu = <T extends { user: string }>({ user: _, ...x }: T) => x as Omit<T, "user">;
@@ -50,7 +52,9 @@ export function base(e: Etat, droits: () => Promise<Droits>, change: () => void 
     },
     historique: (u, id) => lu(de(e.historique, u).filter((x) => x.projet === id).slice(0, 100).map(({ champ, critere, date }) => ({ champ, critere, date }))),
     conversations: (u) => lu(recent(de(e.conversations, u)).map(nu)),
-    creerConversation: (u, p, titre) => { const id = "c" + ++e.n; e.conversations.push({ user: u, id, titre, projet_id: p, parcours: null, criteres: {}, cree_le: le(), modifie_le: le() }); return fait(id); },
+    portefeuille: (u) => pf.lire(u),
+    parlerDe: (u, id, bien) => { const c = conv(u, id); if (c) c.bien_id = bien; return fait(undefined); },
+    creerConversation: (u, p, titre, bien) => { const id = "c" + ++e.n; e.conversations.push({ user: u, id, titre, projet_id: p, bien_id: bien ?? null, parcours: null, criteres: {}, cree_le: le(), modifie_le: le() }); return fait(id); },
     renommer: (u, id, titre) => { const c = conv(u, id); if (c) c.titre = titre; return fait(undefined); },
     ranger: (u, id, p, parcours, reprendre) => {
       const c = conv(u, id), q = p ? projet(u, p) : null; if (!c || (p && !q)) return lu(false);
@@ -93,5 +97,5 @@ export function base(e: Etat, droits: () => Promise<Droits>, change: () => void 
     garderAnalyse: (u, p, a, max) => { e.analyses = garder(e.analyses, { user: u, projet_id: p, ...a, date: le() }, (y) => y.ref === a.ref, max); return fait(undefined); },
     noterRecherche: (u, p, r, max) => { e.recherches = garder(e.recherches, { user: u, projet_id: p, ...r, date: le() }, () => false, max); return fait(undefined); },
   };
-  return { espace, recherche };
+  return { espace, recherche, portefeuille: pf };
 }

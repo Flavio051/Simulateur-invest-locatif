@@ -14,10 +14,10 @@ globalThis.fetch = ((u: RequestInfo | URL, o?: RequestInit) => {
     const tours = JSON.parse(String(o?.body)).contents, t = tours[tours.length - 1].parts.map((p: { text?: string }) => p.text ?? "").join("");
     return Promise.resolve(Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(repondre(t)) }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50 } }));
   }
-  return /^https:\/\/(geo|api|tabular|www\.geo|apicarto|.*regroupe)/.test(a) ? fournisseur(a) : vrai(u, o);
+  return /^https:\/\/(geo|api|tabular|data\.geopf|files\.data|www\.geo|apicarto|.*regroupe)/.test(a) ? fournisseur(a) : vrai(u, o);
 }) as typeof fetch;
 const servir = Deno.serve, faites: Record<string, (r: Request) => Response | Promise<Response>> = {}; let nom = "";
 // deno-lint-ignore no-explicit-any
 (Deno as any).serve = (f: (r: Request) => Response | Promise<Response>) => { faites[nom] = f; };
-for (nom of ["assistant", "trouver-biens"]) await import(`../supabase/functions/${nom}/index.ts`);
+for (nom of ["assistant", "trouver-biens", "portefeuille"]) await import(`../supabase/functions/${nom}/index.ts`);
 servir({ port: +Deno.env.get("PORT")!, onListen: () => console.log("PRET") }, (r) => faites[new URL(r.url).pathname.split("/").pop()!]?.(r) ?? new Response("", { status: 404 }));

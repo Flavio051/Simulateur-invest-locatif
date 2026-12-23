@@ -38,6 +38,10 @@ Une fois connectée, la personne arrive sur un tableau de bord et discute avec l
 
 Pour l'essayer sans compte : ajouter `?demo=1` à l'adresse. Annonces inventées, réponses écrites sans IA, tout reste dans le navigateur. Vérifié par `node tests/demo.navigateur.js`.
 
+## Portefeuille immobilier (en test)
+
+`portefeuille.js` : suivre des biens dans le temps. Chaque bien garde son identité quand l'annonce change, avec ses prix datés, ses retraits et ses remises en ligne, les ventes réelles autour (DVF), une analyse financière par le moteur du simulateur, des alertes et des questions à l'assistant. Rien n'est affiché avant la première observation réelle ; une annonce retirée n'est jamais présentée comme vendue. Fonctionnement, limites et coûts : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md), « Portefeuille ». À essayer avec `?demo=1` (biens, prix et ventes inventés) ; vérifié par `node tests/portefeuille.navigateur.js`.
+
 ## Assistant immobilier (en test)
 
 `assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Sept types de projet : investissement locatif, patrimoine, résidence principale, résidence secondaire, terrain, local professionnel et vente. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Un bien se garde en favori, s'analyse avec le moteur du simulateur et se compare à un autre ; l'IA commente ces chiffres sans en ajouter. La page d'un projet réunit résumé, biens recommandés, favoris, analyses, discussions et mémoire. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).

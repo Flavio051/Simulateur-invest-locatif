@@ -2,6 +2,7 @@
 import { ErreurCatalogue, PAR_PAGE } from "../_shared/catalogue.ts";
 import { bilan, CHAMPS, type Criteres, type Parcours } from "../_shared/projet.ts";
 import type { Resultat } from "../_shared/recherche.ts";
+import { egal } from "../_shared/secret.ts";
 
 export interface Alerte { id: string; user_id: string; projet_id: string; note_min: number; depuis_le: string; parcours: Parcours | null; criteres: Criteres }
 export interface Passage { alertes: number; lues: number; trouvees: number; erreurs: number }
@@ -19,11 +20,6 @@ export interface Services {
 export const PAGES_MAX = 3, DUREE_MAX = 90_000;
 const RECUL = 48 * 3600_000; // une annonce peut arriver chez le fournisseur après sa mise en vente ; les biens déjà signalés ne reviennent pas
 
-// Comparaison en temps constant : la durée de la réponse n'aide pas à deviner le secret
-async function egal(a: string, b: string) {
-  const h = async (t: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), [x, y] = await Promise.all([h(a), h(b)]);
-  return x.reduce((s, v, i) => s | (v ^ y[i]), 0) === 0;
-}
 const rep = (status: number, corps: unknown) => Response.json(corps, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function traiter(req: Request, s: Services): Promise<Response> {

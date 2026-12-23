@@ -2,6 +2,7 @@ import { lireDroits } from "../_shared/formule.ts";
 import { iaDuCompte } from "../_shared/cle.ts";
 import { choisirIA, iaPerso } from "../_shared/ia-choix.ts";
 import { liste } from "../_shared/porte.ts";
+import { lirePortefeuille } from "../_shared/suivi-base.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
 import { converser } from "./modele.ts";
 import { type Compte, type Conversation, type Dossier, type Ligne, type Projet, type Souvenir, traiter } from "./traiter.ts";
@@ -27,8 +28,10 @@ Deno.serve((req) => traiter(req, {
     ok(await admin.from("projets").delete().eq("user_id", user).eq("id", projet));
   },
   historique: async (user, projet) => ok(await admin.from("criteres_historique").select("champ, critere, date:cree_le").eq("user_id", user).eq("projet_id", projet).order("id", { ascending: false }).limit(100)),
-  conversations: async (user) => ok<Conversation[]>(await admin.from("conversations").select("id, titre, projet_id, parcours, criteres, cree_le, modifie_le").eq("user_id", user).order("modifie_le", { ascending: false }).limit(1000)),
-  creerConversation: async (user, projet, titre) => ok<{ id: string }>(await admin.from("conversations").insert({ user_id: user, projet_id: projet, titre }).select("id").single()).id,
+  conversations: async (user) => ok<Conversation[]>(await admin.from("conversations").select("id, titre, projet_id, bien_id, parcours, criteres, cree_le, modifie_le").eq("user_id", user).order("modifie_le", { ascending: false }).limit(1000)),
+  creerConversation: async (user, projet, titre, bien) => ok<{ id: string }>(await admin.from("conversations").insert({ user_id: user, projet_id: projet, titre, bien_id: bien ?? null }).select("id").single()).id,
+  parlerDe: async (user, id, bien) => { ok(await admin.from("conversations").update({ bien_id: bien }).eq("user_id", user).eq("id", id)); },
+  portefeuille: (user) => lirePortefeuille(admin, user),
   renommer: async (user, id, titre) => { ok(await admin.from("conversations").update({ titre }).eq("user_id", user).eq("id", id)); },
   ranger: async (user, id, projet, parcours, reprendre) => ok<boolean>(await admin.rpc("ranger_conversation", { p_user: user, p_conversation: id, p_projet: projet, p_parcours: parcours, p_reprendre: reprendre })),
   supprimerConversation: async (user, id) => { ok(await admin.from("conversations").delete().eq("user_id", user).eq("id", id)); },

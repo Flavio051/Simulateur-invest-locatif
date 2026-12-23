@@ -110,5 +110,6 @@ export const fichesPourIA = (L: Fiche[], date: string) => L.map((x) => ({ id: x.
 
 const jour = (d: string) => d.split("-").reverse().join("/");
 /** Écrit par le serveur sous la réponse : l'IA ne fournit que des identifiants, jamais une adresse. */
-export const lignesSources = (L: Fiche[]) => L.length ? `${L.length > 1 ? "Sources" : "Source"} :\n${L.map((x) => `${x.titre}, ${x.source}, vérifié le ${jour(x.verifie)} : ${x.url}`).join("\n")}` : "";
+/** autres : sources qui ne sont pas des fiches (ventes de l'État, historique d'une annonce), déjà écrites « nom : adresse ». */
+export const lignesSources = (L: Fiche[], autres: string[] = []) => L.length + autres.length ? `${L.length + autres.length > 1 ? "Sources" : "Source"} :\n${L.map((x) => `${x.titre}, ${x.source}, vérifié le ${jour(x.verifie)} : ${x.url}`).concat(autres).join("\n")}` : "";
 export const sansSources = (t: string) => t.replace(/\n\nSources? :\n[\s\S]*$/, "");
