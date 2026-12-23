@@ -19,7 +19,7 @@ export interface Simulation { chiffres: BienEtudie["chiffres"]; hypotheses: stri
 const texte = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\s<>]+/g, " ").trim().slice(0, max) : "";
 const textes = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => texte(x, 200)).filter(Boolean).slice(0, n);
 
-function lireChiffres(c: unknown): BienEtudie["chiffres"] | null {
+export function lireChiffres(c: unknown): BienEtudie["chiffres"] | null {
   if (!c || typeof c !== "object") return null;
   const x = c as Record<string, unknown>, chiffres: BienEtudie["chiffres"] = {};
   for (const k of Object.keys(CHIFFRES) as Chiffre[]) if (Object.hasOwn(x, k) && typeof x[k] === "number" && Math.abs(x[k] as number) < 1e9) chiffres[k] = Math.round((x[k] as number) * 100) / 100;
@@ -45,7 +45,7 @@ export function lireBiens(brut: unknown): BienEtudie[] | null {
 }
 
 /** Ce que l'IA reçoit : chaque chiffre avec son nom et son unité, et les écarts déjà calculés. */
-const nommes = (c: BienEtudie["chiffres"]) => Object.fromEntries((Object.keys(c) as Chiffre[]).map((k) => [CHIFFRES[k], c[k]]));
+export const nommes = (c: BienEtudie["chiffres"]) => Object.fromEntries((Object.keys(c) as Chiffre[]).map((k) => [CHIFFRES[k], c[k]]));
 export const simulationPourIA = (s: Simulation) => ({ chiffres: nommes(s.chiffres), hypotheses: s.hypotheses, ...(s.regimes ? { comparaison_des_regimes: regimesPourIA(s.regimes) } : {}) });
 export function pourIA(L: BienEtudie[]) {
   const ecarts: BienEtudie["chiffres"] = {};

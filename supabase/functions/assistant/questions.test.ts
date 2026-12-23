@@ -66,7 +66,7 @@ Deno.test("calculs : faits par le moteur, avec les seuls nombres de la personne"
 const parler = async (reponse: Record<string, unknown>, ...demandes: Array<Record<string, unknown>>) => {
   const recu: string[] = [], s: Services = { ...memoire(), converser: (e) => { recu.push(toursDe(e).map((t) => t.texte).join("\n---\n")); return Promise.resolve({ brut: { parcours: null, changements: [], choix: [], sources: [], calcul: { outil: "aucun", valeurs: [], neuf: false, regime: "aucun" }, ...reponse }, modele: "m", entree: 1, sortie: 1 }); } };
   const dem = async (d: unknown) => await (await traiter(new Request("https://f/", { method: "POST", headers: { origin: "https://site.fr", authorization: "Bearer a" }, body: JSON.stringify(d) }), s)).json();
-  const projet = (await dem({ action: "ouvrir" })).projet.id; let r; for (const d of demandes) r = await dem({ action: "message", projet, ...d });
+  const projet = (await dem({ action: "creer" })).projet.id; let r, conversation; for (const d of demandes) { r = await dem({ action: "message", projet, conversation, ...d }); conversation = r.conversation?.id; }
   return { recu, texte: r.message.texte as string };
 };
 Deno.test("conversation : question libre, réponse complète, source ajoutée par le serveur", async () => {

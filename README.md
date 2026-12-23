@@ -32,9 +32,15 @@ Lit le texte d'une annonce, des photos ou un PDF, et montre pour chaque valeur l
 - Parcours dans un navigateur : `node tests/import-ia.navigateur.js`
 - Photos en grand format : `node tests/photos.navigateur.js`
 
+## Espace de travail (en test)
+
+Une fois connectée, la personne arrive sur un tableau de bord et discute avec l'assistant dans un écran de type messagerie : `espace.js` (barre latérale, tableau de bord, projets, paramètres), `connexion.js` (Google, e-mail et mot de passe, lien par e-mail), `assistant.js` (discussion et biens). Une discussion est indépendante ; la rattacher à un projet est un choix, réversible.
+
+Pour l'essayer sans compte : ajouter `?demo=1` à l'adresse. Annonces inventées, réponses écrites sans IA, tout reste dans le navigateur. Vérifié par `node tests/demo.navigateur.js`.
+
 ## Assistant immobilier (en test)
 
-`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Sept types de projet : investissement locatif, patrimoine, résidence principale, résidence secondaire, terrain, local professionnel et vente. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Un bien se garde en favori, s'analyse avec le moteur du simulateur et se compare à un autre ; l'IA commente ces chiffres sans en ajouter. `espace.js` réunit tout sur la page « Votre projet immobilier » : résumé, biens recommandés, favoris et analyses récentes. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+`assistant.js` : la personne décrit son projet à une IA, qui pose une question à la fois et tient un résumé modifiable. Sept types de projet : investissement locatif, patrimoine, résidence principale, résidence secondaire, terrain, local professionnel et vente. Une fois l'essentiel connu, « Chercher des biens » affiche des annonces notées sur 100 selon le projet, avec le détail du calcul : la note vient d'une règle fixe du serveur, jamais de l'IA. Un bien se garde en favori, s'analyse avec le moteur du simulateur et se compare à un autre ; l'IA commente ces chiffres sans en ajouter. La page d'un projet réunit résumé, biens recommandés, favoris, analyses, discussions et mémoire. Fonctionnement et tests : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 `node tests/moteur.test.js` vérifie que le moteur de calcul donne toujours les mêmes résultats sur 21 cas enregistrés.
 

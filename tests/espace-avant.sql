@@ -1,0 +1,3 @@
+-- Des données comme il en existe avant la migration de l'espace de travail : à charger juste avant elle (voir espace.sql)
+insert into public.projets (id, user_id, parcours, criteres) values ('11000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'locatif', '{"zones":{"valeur":"Lyon"}}'), ('11000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', null, '{}');
+insert into public.messages (projet_id, user_id, auteur, texte) select '11000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', case when i % 2 = 1 then 'personne' else 'assistant' end, 'Message   ' || i from generate_series(1, 12) i;

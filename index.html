@@ -3295,8 +3295,10 @@ function doImport(text) {
     switchTo(last);
   } catch (err) { msg.className = "msg err"; msg.textContent = "Ce texte n'est pas un export de Bilan Locatif. Vérifie que tu as tout copié, du premier { au dernier }."; }
 }
-function switchTo(id) { flush(); db.cur = id; S = normaliser(db.sims[id].s); S.annonce = annoncePropre(S.annonce); store.set(KEY, db); fullRender(); }
-function newSim() { flush(); const id = uid(); const s = clone(NOUVELLE_SIM); if (PR.list[PR.dernier]) s.profil = PR.dernier;
+/* Une simulation vient d'être ouverte, créée ou remplie : l'espace de travail affiche alors le simulateur. */
+const montrerSim = () => dispatchEvent(new Event("bilan-simulation"));
+function switchTo(id) { montrerSim(); flush(); db.cur = id; S = normaliser(db.sims[id].s); S.annonce = annoncePropre(S.annonce); store.set(KEY, db); fullRender(); }
+function newSim() { montrerSim(); flush(); const id = uid(); const s = clone(NOUVELLE_SIM); if (PR.list[PR.dernier]) s.profil = PR.dernier;
   if (mob()) { s.mode = "rapide"; ui.vue = "saisie"; } // sur téléphone, on commence par l'estimation rapide : trois chiffres et le résultat s'affiche
   db.sims[id] = { s, updated: Date.now() }; db.cur = id; S = normaliser(s); appliquerProfil(profil()); db.sims[id].s = S; store.set(KEY, db); ui.section = "bien"; ui.ana = "synthese"; fullRender(); $("#form").scrollTop = 0; }
 $("#btn-sims").addEventListener("click", openSims);
@@ -3679,7 +3681,7 @@ function appliquerRevue() {
   const cible = ($("#dialog input[name=rv-cible]:checked") || {}).value || "actuelle";
   closeModal();
   const vierge = S.prix == null && S.surface == null && !S.annonce;
-  if (cible === "nouvelle") newSim();
+  if (cible === "nouvelle") newSim(); else montrerSim();
   if (r.depart && (cible === "nouvelle" || vierge)) Object.assign(S, clone(r.depart)); // bien venu de la recherche : jamais sur une simulation déjà remplie
   poserChamps(S, c);
   S.name = nomAnnonce(r, c);
@@ -4292,13 +4294,15 @@ const donnees = {
   }
 };
 // Les simulations de la personne, celle affichée d'abord, puis les plus récentes. L'exemple de départ n'en fait pas partie.
-const simulations = () => [{ s: S }].concat(Object.entries(db.sims).filter(([id]) => id !== db.cur).sort((a, b) => b[1].updated - a[1].updated).map(([, x]) => x))
-  .filter(x => x.s && x.s.name !== DEFAULT_SIM.name).map(x => ({ nom: x.s.name, url: x.s.annonce && x.s.annonce.url || "", affichee: x.s === S, s: clone(x.s) }));
+const simulations = () => [{ id: db.cur, s: S }].concat(Object.entries(db.sims).filter(([id]) => id !== db.cur).sort((a, b) => b[1].updated - a[1].updated).map(([id, x]) => ({ id, s: x.s })))
+  .filter(x => x.s && x.s.name !== DEFAULT_SIM.name).map(x => ({ id: x.id, nom: x.s.name, url: x.s.annonce && x.s.annonce.url || "", affichee: x.s === S, s: clone(x.s) }));
 // Ce dont ia.js, cloud.js, analyse.js et assistant.js ont besoin. « moteur » : le calcul du simulateur, appelé tel quel par analyse.js
-window.BilanLocatif = { moteur: { simuler, scenarios, NOUVELLE_SIM, poserChamps, loyerEquilibreDe, prixEquilibreDe, comparerRegimes }, simulations, donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel };
+window.BilanLocatif = { moteur: { simuler, scenarios, NOUVELLE_SIM, poserChamps, loyerEquilibreDe, prixEquilibreDe, comparerRegimes }, simulations, donnees, openModal, mHead, esc, toast, lireAnnonce, hoteDe, ouvrirRevue, eur, nf, plural, dpeBadge, jourLabel,
+  fermer: closeModal, ouvrirImport, ouvrirSimulation: id => { if (!db.sims[id]) return false; switchTo(id); return true; }, basculerTheme: () => $("#theme-toggle").click(), estSombre: isDark };
 })();
 </script>
 <script src="ia.js"></script>
+<script src="connexion.js"></script>
 <script src="cloud.js"></script>
 <script src="compte.js"></script>
 <script src="alertes.js"></script>

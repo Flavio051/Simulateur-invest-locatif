@@ -53,15 +53,18 @@ const { esc } = B, $ = s => document.querySelector("#dialog " + s);
 const BROUILLON = "bilan-locatif-ia-texte";
 let client = null, fichiers = [], occupe = false, ouverture = 0;
 
+const ecouter = c => { c.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") racine.dispatchEvent(new Event("bilan-deconnexion")); }); return c; };
 function charger() {
   if (client) return client;
-  client = new Promise((ok, ko) => {
+  client = conf.demo ? racine.BilanDemo.client().then(ecouter) : new Promise((ok, ko) => {
     const s = document.createElement("script"); s.src = SUPABASE_JS; s.integrity = SUPABASE_SRI;
-    s.onload = () => ok(racine.supabase.createClient(conf.supabaseUrl, conf.supabaseClePublique)); s.onerror = () => { s.remove(); client = null; ko(new Error("reseau")); };
+    s.onload = () => ok(ecouter(racine.supabase.createClient(conf.supabaseUrl, conf.supabaseClePublique))); s.onerror = () => { s.remove(); client = null; ko(new Error("reseau")); };
     document.head.appendChild(s);
   });
   return client;
 }
+/* Déjà connecté sur cet appareil, sans attendre le réseau : sert seulement à choisir la première page. */
+const connu = () => { if (conf.demo) return racine.BilanDemo.connu(); try { return Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); } catch (e) { return false; } };
 const session = async () => (await (await charger()).auth.getSession()).data.session;
 const lire = () => { try { return localStorage.getItem(BROUILLON) || ""; } catch (e) { return ""; } };
 const garder = t => { try { t ? localStorage.setItem(BROUILLON, t.slice(0, 30000)) : localStorage.removeItem(BROUILLON); } catch (e) {} };
@@ -72,7 +75,7 @@ const ecrans = { import: { titre: "Importer une annonce avec l'IA", ouvrir: s =>
 const RETOUR = "bilan-locatif-retour";
 let demande = "";
 const ouvrir = () => avecCompte("import");
-async function avecCompte(nom, alerte) {
+async function avecCompte(nom, alerte) { // nom : l'écran demandé, retrouvé après la connexion
   const { titre, ouvrir: suite } = ecrans[nom]; demande = nom;
   const n = ++ouverture;
   B.openModal(B.mHead(titre) + `<p class="hint">Chargement…</p>`);
@@ -80,14 +83,11 @@ async function avecCompte(nom, alerte) {
   try { s = await session(); } catch (e) { if (n === ouverture) B.openModal(B.mHead(titre) + `<p class="msg err">Connexion impossible. Vérifie ton réseau, ou utilise le copier-coller classique.</p>`); return; }
   if (n !== ouverture || document.querySelector("#modal").hidden) return;
   if (s) return suite(s);
-  connexion(titre); if (alerte) dire(alerte, true);
+  connexion(titre, alerte);
 }
-function connexion(titre) {
-  B.openModal(B.mHead(titre || "Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Entre ton e-mail : tu reçois un lien pour te connecter. Pas de mot de passe, et aucun compte Claude, Gemini ou ChatGPT à avoir.</p>
-    <form data-ia-mail><label class="rt" for="ia-mail">Ton e-mail</label><input class="txt" id="ia-mail" type="email" autocomplete="email" required>
-    <p class="msg ia-msg" aria-live="polite"></p><div class="ctas"><button type="submit" class="btn primary">Recevoir le lien</button></div></form>
-    <p class="note">Le simulateur et le copier-coller classique restent gratuits et sans compte.</p>`);
-}
+const connexion = (titre, alerte) => racine.BilanConnexion.fenetre(titre || ecrans.import.titre, "connexion", alerte);
+const noterRetour = () => { try { localStorage.setItem(RETOUR, demande || "espace"); } catch (e) {} };
+const reprendre = () => avecCompte(ecrans[demande] ? demande : ecrans.espace ? "espace" : "cloud");
 function formulaire(s) {
   fichiers = [];
   B.openModal(B.mHead("Importer une annonce avec l'IA") + `<p class="hint" style="margin-top:0">Colle ${conf.lienActif ? "le lien ou le texte" : "le texte"} de l'annonce. Tu vérifies chaque chiffre avant de remplir le simulateur.</p>
@@ -175,7 +175,7 @@ function ecranTrouver() {
     ${champ("prixMin", "Prix minimum (€)", "")}${champ("prixMax", "Prix maximum (€)", "")}${champ("surfaceMin", "Surface minimum (m²)", "")}${champ("surfaceMax", "Surface maximum (m²)", "")}${champ("piecesMin", "Pièces minimum", "")}${choix("neuf", "Neuf ou ancien", [["", "Les deux"], ["ancien", "Ancien"], ["neuf", "Neuf"]])}
     ${choix("dpe", "DPE", [["", "Tous"]].concat("BCDEF".split("").map(l => [l, l + " ou mieux"])))}
     <div class="ctas tr-2"><button type="submit" class="btn primary">Chercher</button></div></form><p class="msg ia-msg" aria-live="polite"></p><div id="tr-res"></div>
-    <p class="note">Annonces fournies par Regroupe Immo, sans viager, enchères, résidences gérées ni biens sous compromis. « Neuf » regroupe les programmes neufs et les maisons à construire. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
+    <p class="note">${conf.demo ? "Annonces inventées pour la démonstration" : "Annonces fournies par Regroupe Immo"}, sans viager, enchères, résidences gérées ni biens sous compromis. « Neuf » regroupe les programmes neufs et les maisons à construire. Seuls ces filtres sont transmis, jamais tes simulations.</p>`, { large: true });
   adapterForm(); if (rech && rech.biens) afficher();
 }
 /* Pièces, neuf et DPE n'ont de sens que pour un logement ; pour un terrain, la surface est celle du terrain */
@@ -247,26 +247,19 @@ document.addEventListener("click", async e => {
   else if (c("[data-ia-sortir]")) { await (await charger()).auth.signOut({ scope: "local" }); connexion(); }
 });
 document.addEventListener("change", e => { if (e.target.id === "tr-type") adapterForm(); if (e.target.id === "ia-fich") { ajouter(Array.from(e.target.files)); e.target.value = ""; } });
-document.addEventListener("submit", async e => {
-  if (e.target.matches("[data-tr-form]")) { e.preventDefault(); return chercherBiens(false); }
-  if (!e.target.matches("[data-ia-mail]")) return;
-  e.preventDefault(); const b = e.target.querySelector("button"), email = $("#ia-mail").value.trim(); b.disabled = true;
-  try {
-    const { error } = await (await charger()).auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-    if (!error) try { localStorage.setItem(RETOUR, demande); } catch (x) {}
-    dire(error ? (error.status === 429 ? "Trop de demandes : réessaie dans quelques minutes." : "Le lien n'a pas pu être envoyé. Vérifie l'adresse.") : "Lien envoyé. Ouvre-le sur cet appareil : tu reviendras ici connecté.", !!error);
-  } catch (x) { dire("Connexion impossible. Vérifie ton réseau.", true); }
-  b.disabled = false;
+document.addEventListener("submit", e => {
+  if (e.target.matches("[data-tr-form]")) { e.preventDefault(); chercherBiens(false); }
 });
-// Retour depuis le lien reçu par e-mail
+// Retour depuis Google, ou depuis un lien reçu par e-mail : connexion, confirmation d'inscription ou nouveau mot de passe
 if (/[#&](access_token|error_description)=/.test(location.hash)) {
-  const echec = /error_description=/.test(location.hash);
-  charger().then(c => c.auth.getSession()).then(() => {
+  const h = location.hash, echec = /error_description=/.test(h), mdp = /[#&]type=recovery(&|$)/.test(h);
+  charger().then(c => c.auth.getSession()).then(({ data }) => {
     history.replaceState(null, "", location.pathname + location.search);
-    const alerte = echec ? "Ce lien a déjà servi ou a expiré. Demande un nouvel e-mail, et n'ouvre que le dernier reçu." : "";
+    if (mdp && !echec && data.session) { demande = "espace"; return racine.BilanConnexion.fenetre("Choisir un nouveau mot de passe", "nouveau"); }
+    const alerte = !echec ? "" : /otp_expired/.test(h) ? "Ce lien a déjà servi ou a expiré. Demandez un nouvel e-mail, et n'ouvrez que le dernier reçu." : "La connexion n'a pas abouti. Réessayez, ou choisissez un autre moyen.";
     let nom = ""; try { nom = localStorage.getItem(RETOUR) || ""; } catch (e) {}
-    const defaut = conf.catalogueActif ? "recherche" : conf.importActif !== false ? "import" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
+    const defaut = ecrans.espace ? "espace" : conf.catalogueActif ? "recherche" : conf.importActif !== false ? "import" : "cloud"; avecCompte(ecrans[nom] ? nom : defaut, alerte);
   }).catch(() => {});
 }
-racine.BilanCompte = { charger, session, avecCompte, ecrans, voirBien, depuisFiche };
+racine.BilanCompte = { charger, connu, session, avecCompte, noterRetour, reprendre, ecrans, voirBien, depuisFiche };
 })(typeof window === "undefined" ? {} : window);

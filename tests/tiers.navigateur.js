@@ -13,7 +13,8 @@ const racine = path.join(__dirname, ".."), cap = process.env.CAPTURES, TYPES = {
       await p.goto(U + mode); await p.waitForFunction(() => window.BilanLocatif && window.Chart); await p.evaluate(() => document.fonts.ready);
       assert.deepStrictEqual(await p.evaluate(() => ['700 20px "Bricolage Grotesque"', '400 14px "Figtree"', '600 14px "Figtree"'].map(f => document.fonts.check(f) && Array.from(document.fonts).some(x => f.includes(x.family.replace(/"/g, "")) && x.status === "loaded"))), [true, true, true], "polices chargées");
       if (mode) { await p.evaluate(() => document.querySelector("[data-tr-ouvrir]").click()); await p.waitForFunction(() => window.supabase); }
-      assert.deepStrictEqual(ailleurs, []); assert.deepStrictEqual(manquants, []); assert.deepStrictEqual(erreurs, []);
+      assert.deepStrictEqual(ailleurs.filter(x => !/^https:\/\/[a-z]+\.supabase\.co\/auth\/v1\/settings$/.test(x)), []); // la demande de connexion, ouverte par la personne, lit les moyens acceptés
+      if (!mode) assert.deepStrictEqual(ailleurs, []); assert.deepStrictEqual(manquants, []); assert.deepStrictEqual(erreurs, []);
       if (cap && !mode) await p.screenshot({ path: `${cap}/tiers-${nom}.png` });
       await ctx.close();
     }

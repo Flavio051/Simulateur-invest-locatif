@@ -140,6 +140,9 @@ function nombreEcrit(v: number, cle: string, citation: string): boolean {
 const OUI = /\b(oui|ok|exact|exactement|d'accord|parfait|correct|c'est (ca|bien ca|bon|juste)|tout a fait|voila|je confirme)\b/;
 const motCommun = (valeur: string, citation: string) => { const p = plat(citation); return (plat(valeur).match(/[a-z0-9]{2,}/g) || []).some((m) => (m.length > 3 || /\d/.test(m)) && p.includes(m.slice(0, 5))) || p.includes(plat(valeur)); };
 
+/** Le passage cité est bien dans le message, et le texte gardé en reprend au moins un mot. */
+export const cite = (message: string, citation: unknown, texte: string) => typeof citation === "string" && plat(citation).length > 2 && plat(message).includes(plat(citation)) && motCommun(texte, citation);
+
 export interface Proposition { champ: string; valeur: string | null; importance: string; citation: string }
 export interface Changements { poser: Criteres; retirer: string[]; refuser: string[] }
 

@@ -68,7 +68,7 @@ assert.notStrictEqual(page, source);
       const A = await appareil(U1); await A.nouvelle("Lyon", 150000); await A.p.waitForTimeout(3600); assert.deepStrictEqual(A.appels, []); await A.fin(); console.log("ok  rien n'est envoyé avant l'activation");
     }
     { // Sans compte : la fenêtre de connexion, et le lien reçu ramène ici
-      const A = await appareil(null, TEL); await A.p.evaluate(() => T.openSims()); await A.p.click("[data-cl-ouvrir]"); await A.p.fill("#ia-mail", "a@exemple.fr"); await A.p.click("[data-ia-mail] button"); await A.p.waitForFunction(() => /Lien envoyé/.test(document.querySelector(".ia-msg").textContent));
+      const A = await appareil(null, TEL); await A.p.evaluate(() => T.openSims()); await A.p.click("[data-cl-ouvrir]"); await A.p.click("[data-cx-mode=lien]"); await A.p.fill("#cx-mail", "a@exemple.fr"); await A.p.click("#dialog [data-cx-form] [type=submit]"); await A.p.waitForFunction(() => /Lien envoyé/.test(document.querySelector("#dialog .cx-msg").textContent));
       await A.p.goto(U + "?r#error=access_denied&error_description=expire"); await A.p.waitForFunction(() => /Sauvegarde en ligne/.test(document.querySelector("#dialog").textContent)); await A.fin(); console.log("ok  connexion, puis retour sur la sauvegarde");
     }
     const A = await appareil(U1), B = await appareil(U1, TEL);

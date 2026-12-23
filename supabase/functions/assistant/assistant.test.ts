@@ -76,31 +76,39 @@ function monde(o: Partial<Services> = {}) {
   };
   return { dem, fins, recu };
 }
-Deno.test("échange complet : projet rempli, conversation gardée", async () => {
-  const { dem, fins, recu } = monde(), o = await dem({ action: "ouvrir" }), projet = o.projet.id;
-  assert.equal(o.statut, 200); assert.equal(o.ia, true); assert.ok(o.champs.zones);
-  const r = await dem({ action: "message", projet, texte: "Une maison à Reims" });
-  assert.equal(r.projet.criteres.zones.valeur, "Reims"); assert.equal(r.projet.parcours, "residence");
+const creer = async (dem: ReturnType<typeof monde>["dem"], jeton?: string) => (await dem({ action: "creer", nom: "Essai" }, jeton)).projet.id as string;
+Deno.test("échange complet dans un projet : résumé rempli, discussion gardée", async () => {
+  const { dem, fins, recu } = monde(), o = await dem({ action: "ouvrir" });
+  assert.equal(o.statut, 200); assert.equal(o.ia, true); assert.ok(o.champs.zones); assert.deepEqual([o.projets, o.conversations, o.conversation], [[], [], null], "ouvrir ne crée rien");
+  const projet = await creer(dem), r = await dem({ action: "message", projet, texte: "Une maison à Reims" }), conversation = r.conversation.id;
+  assert.equal(r.projet.criteres.zones.valeur, "Reims"); assert.equal(r.projet.parcours, "residence"); assert.equal(r.conversation.projet_id, projet); assert.equal(r.conversation.titre, "Une maison à Reims");
   assert.deepEqual(r.message.choix, ["Moins de 200 000 €", "Plus"]); assert.deepEqual(r.projet.bilan.manque, ["budget_max", "type_bien"]);
-  await dem({ action: "message", projet, texte: "250 000 €" });
-  assert.equal(recu[1].messages.length, 2); assert.equal(fins.length, 2);
-  assert.equal((await dem({ action: "ouvrir" })).messages.length, 4);
-  assert.deepEqual((await dem({ action: "effacer", projet })).messages, []);
-  assert.equal((await dem({ action: "ouvrir" })).projet.criteres.zones.valeur, "Reims");
+  await dem({ action: "message", conversation, texte: "250 000 €" });
+  assert.equal(recu[1].messages.length, 2); assert.equal(fins.length, 2); assert.deepEqual([recu[0].nouvelle, recu[1].nouvelle], [true, false]);
+  const d = await dem({ action: "ouvrir", conversation }); assert.equal(d.messages.length, 4); assert.equal(d.projet.id, projet);
+  assert.equal((await dem({ action: "supprimer_discussion", conversation })).statut, 200); assert.equal((await dem({ action: "ouvrir", conversation })).statut, 404);
+  assert.equal((await dem({ action: "ouvrir", projet })).projet.criteres.zones.valeur, "Reims", "le projet reste");
 });
-Deno.test("un compte n'atteint jamais le projet d'un autre", async () => {
-  const { dem } = monde(), o = await dem({ action: "ouvrir" });
-  for (const action of ["ouvrir", "message", "modifier", "effacer", "supprimer"]) assert.equal((await dem({ action, projet: o.projet.id, texte: "x", champ: "zones", valeur: "Y" }, "b")).statut, 404, action);
+Deno.test("un compte n'atteint jamais ce qui est à un autre", async () => {
+  const { dem } = monde(), projet = await creer(dem), autre = await creer(dem, "b"), conversation = (await dem({ action: "message", projet, texte: "Bonjour" })).conversation.id;
+  const { id } = (await dem({ action: "souvenir", texte: "Peu de travaux" })).souvenirs[0];
+  for (const action of ["ouvrir", "message", "modifier", "decrire", "supprimer", "historique", "lier_simulation", "delier_simulation", "souvenir"]) assert.equal((await dem({ action, projet, texte: "x", champ: "zones", valeur: "Y", simulation: "s" }, "b")).statut, 404, action);
+  for (const action of ["ouvrir", "message", "modifier", "renommer", "ranger", "supprimer_discussion", "creer"]) assert.equal((await dem({ action, conversation, texte: "x", titre: "x", champ: "zones", valeur: "Y", projet: action === "ranger" ? autre : undefined }, "b")).statut, 404, action);
+  for (const action of ["souvenir", "oublier_souvenir"]) assert.equal((await dem({ action, id, texte: "x" }, "b")).statut, 404, action);
+  assert.equal((await dem({ action: "ranger", conversation, projet: autre })).statut, 404, "ranger chez un autre");
+  const o = await dem({ action: "ouvrir" }, "b"); assert.deepEqual([o.projets.map((x: { id: string }) => x.id), o.conversations, o.souvenirs], [[autre], [], []]);
+  assert.deepEqual((await dem({ action: "chercher", texte: "Bonjour" }, "b")).trouvees, []); assert.equal((await dem({ action: "chercher", texte: "bonJOUR" })).trouvees.length, 1);
 });
-Deno.test("fermé aux inconnus et aux comptes hors test", async () => {
-  const { dem } = monde();
+Deno.test("sans compte : rien. Compte hors test : son espace marche, l'IA reste fermée", async () => {
+  const { dem, recu } = monde();
   assert.equal((await dem({ action: "ouvrir" }, "z")).statut, 401);
-  assert.equal((await dem({ action: "ouvrir" }, "x")).statut, 403);
-  assert.equal((await monde({ testeurs: [] }).dem({ action: "ouvrir" })).statut, 403);
+  const o = await dem({ action: "ouvrir" }, "x"); assert.deepEqual([o.statut, o.ia, o.testeur], [200, false, false]);
+  const projet = await creer(dem, "x"); assert.equal((await dem({ action: "modifier", projet, champ: "zones", valeur: "Lyon" }, "x")).statut, 200);
+  assert.equal((await dem({ action: "message", projet, texte: "Bonjour" }, "x")).statut, 403); assert.equal(recu.length, 0);
 });
 Deno.test("résumé modifiable à la main, même sans IA", async () => {
-  const { dem } = monde({ converser: null }), o = await dem({ action: "ouvrir" }), projet = o.projet.id;
-  assert.equal(o.ia, false);
+  const { dem } = monde({ converser: null }), projet = await creer(dem);
+  assert.equal((await dem({ action: "ouvrir" })).ia, false);
   assert.equal((await dem({ action: "message", projet, texte: "Bonjour" })).erreur.code, "ia");
   await dem({ action: "modifier", projet, champ: "parcours", valeur: "locatif" });
   const c = (await dem({ action: "modifier", projet, champ: "rendement_min", valeur: "7,5", importance: "indispensable" })).projet.criteres.rendement_min;
@@ -108,17 +116,17 @@ Deno.test("résumé modifiable à la main, même sans IA", async () => {
   assert.equal((await dem({ action: "modifier", projet, champ: "rendement_min", valeur: "beaucoup" })).statut, 422);
   assert.equal((await dem({ action: "modifier", projet, champ: "lieu_travail", valeur: "Reims" })).statut, 400);
   assert.deepEqual((await dem({ action: "modifier", projet, champ: "rendement_min", valeur: "" })).projet.criteres, {});
-  await dem({ action: "supprimer", projet });
-  assert.notEqual((await dem({ action: "ouvrir" })).projet.id, projet);
+  assert.deepEqual((await dem({ action: "historique", projet })).historique.map((x: { champ: string }) => x.champ), ["rendement_min", "rendement_min"]);
+  await dem({ action: "supprimer", projet }); assert.deepEqual((await dem({ action: "ouvrir" })).projets, []);
 });
 Deno.test("limites et pannes : message clair, rien d'enregistré", async () => {
-  const q = monde({ reserver: () => Promise.resolve({ ok: false, motif: "quota" }) }), a = await q.dem({ action: "ouvrir" });
-  assert.equal((await q.dem({ action: "message", projet: a.projet.id, texte: "x" })).statut, 429); assert.equal(q.recu.length, 0);
-  const f = monde({ converser: () => Promise.reject(new Illisible("refusal", { modele: "m", entree: 9, sortie: 1 })) }), b = await f.dem({ action: "ouvrir" });
-  assert.equal((await f.dem({ action: "message", projet: b.projet.id, texte: "x" })).statut, 502);
+  const q = monde({ reserver: () => Promise.resolve({ ok: false, motif: "quota" }) });
+  assert.equal((await q.dem({ action: "message", texte: "x" })).statut, 429); assert.equal(q.recu.length, 0);
+  const f = monde({ converser: () => Promise.reject(new Illisible("refusal", { modele: "m", entree: 9, sortie: 1 })) }), projet = await creer(f.dem);
+  assert.equal((await f.dem({ action: "message", projet, texte: "x" })).statut, 502);
   assert.deepEqual(f.fins, [["e1", "echec", { modele: "m", entree: 9, sortie: 1 }]]);
-  assert.equal((await f.dem({ action: "ouvrir" })).messages.length, 0);
-  assert.equal((await f.dem({ action: "message", projet: b.projet.id, texte: "x".repeat(2001) })).statut, 413);
+  assert.deepEqual((await f.dem({ action: "ouvrir" })).conversations, [], "pas de discussion vide après un échec");
+  assert.equal((await f.dem({ action: "message", projet, texte: "x".repeat(2001) })).statut, 413);
   const l = monde();
   for (let i = 0; i < 10; i++) assert.equal((await l.dem({ action: "creer" })).statut, 200);
   assert.equal((await l.dem({ action: "creer" })).statut, 409);

@@ -85,8 +85,8 @@ for (const sc of SCENARIOS) {
   Deno.test("conversation avec Gemini : " + sc.nom, async () => {
     const g = google((a) => { const q = a.corps.contents.at(-1).parts[0].text; return ok(sc.echange.find((x) => q.includes(x.dit))!.ia); }), ia = g.ia();
     const s = { ...memoire(), converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) }, dem = async (c: unknown) => await (await traiter(post(c), s)).json();
-    const projet = (await dem({ action: "ouvrir" })).projet.id; let r;
-    for (const x of sc.echange) { r = await dem({ action: "message", projet, texte: x.dit }); assert.equal(r.message?.texte, x.ia.reponse, JSON.stringify(r)); }
+    const projet = (await dem({ action: "creer" })).projet.id; let r;
+    for (const x of sc.echange) { r = await dem({ action: "message", projet, conversation: r?.conversation.id, texte: x.dit }); assert.equal(r.message?.texte, x.ia.reponse, JSON.stringify(r)); }
     assert.equal(r.projet.parcours, sc.parcours);
     for (const [k, m] of Object.entries(sc.attendu)) { assert.match(String(r.projet.criteres[k]?.valeur), m, k); assert.equal(r.projet.criteres[k].origine, "dit", k); }
     assert.equal(g.appels.at(-1)!.corps.contents.length, 2 + 2 * (sc.echange.length - 1) + 1, "la conversation passée est transmise");
@@ -100,17 +100,17 @@ Deno.test("conversation : coordonnées retirées avant l'envoi", async () => {
 Deno.test("conversation : quota épuisé, rien de perdu et rien de décompté", async () => {
   const g = google(quota(JOUR)), ia = g.ia(), annules: string[] = [], fins: unknown[] = [];
   const s = { ...memoire(), annuler: (id: string) => { annules.push(id); return Promise.resolve(); }, terminer: (...a: unknown[]) => { fins.push(a); return Promise.resolve(); }, converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) };
-  const o = await (await traiter(post({ action: "ouvrir" }), s)).json(); await traiter(post({ action: "modifier", projet: o.projet.id, champ: "zones", valeur: "Reims" }), s);
+  const o = await (await traiter(post({ action: "creer" }), s)).json(); await traiter(post({ action: "modifier", projet: o.projet.id, champ: "zones", valeur: "Reims" }), s);
   const r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
   assert.equal(r.status, 429); assert.equal(d.erreur.code, "epuise"); assert.match(d.erreur.message, /quota gratuit.*épuisé.*9\sh.*gardés/); assert.deepEqual([annules, fins], [["e1"], []]);
-  const apres = await (await traiter(post({ action: "ouvrir" }), s)).json(); assert.equal(apres.projet.criteres.zones.valeur, "Reims"); assert.equal(apres.messages.length, 0);
+  const apres = await (await traiter(post({ action: "ouvrir", projet: o.projet.id }), s)).json(); assert.equal(apres.projet.criteres.zones.valeur, "Reims"); assert.equal(apres.conversations.length, 0);
 });
 
 Deno.test("conversation et import : surcharge ou clé refusée, la vraie cause est dite et rien n'est décompté", async () => {
   for (const [rep, code, mot] of [[surcharge(), "surcharge", /surchargé.*quelques minutes/], [Response.json({ error: { status: "PERMISSION_DENIED" } }, { status: 403 }), "cle", /refuse la clé/]] as const) {
     const ia = google(rep).ia(), annules: string[] = [];
     const s = { ...memoire(), annuler: (id: string) => { annules.push(id); return Promise.resolve(); }, converser: (e: Parameters<typeof converser>[1]) => converser(ia, e) };
-    const o = await (await traiter(post({ action: "ouvrir" }), s)).json(), r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
+    const o = await (await traiter(post({ action: "creer" }), s)).json(), r = await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s), d = await r.json();
     assert.equal(r.status, 503); assert.equal(d.erreur.code, code); assert.match(d.erreur.message, mot); assert.deepEqual(annules, ["e1"]);
     const b = banc(ia), i = await b.go(); assert.equal(i.statut, 503); assert.equal(i.erreur.code, code); assert.match(i.erreur.message, /pas décomptée/); assert.deepEqual(b.j, ["reserver", "annule"]);
   }
@@ -161,7 +161,7 @@ Deno.test("clé personnelle : utilisée à la place de celle du site, décompté
   const j: unknown[] = [], site = () => { j.push("site"); return Promise.reject(new Error()); };
   const suite = (perso: () => Promise<never>) => ({ ...memoire(), converser: site, perso: () => Promise.resolve(perso), reserver: (_u: string, p?: boolean) => { j.push(p); return Promise.resolve({ ok: true, id: "e1" }); }, annuler: () => { j.push("annule"); return Promise.resolve(); } });
   for (const [e, mot] of [[new CleRefusee("x"), /clé personnelle.*Mon compte/], [new Epuise("jour"), /crédit épuisé/]] as const) {
-    j.length = 0; const s = suite(() => Promise.reject(e)), o = await (await traiter(post({ action: "ouvrir" }), s)).json(), r = await (await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s)).json();
+    j.length = 0; const s = suite(() => Promise.reject(e)), o = await (await traiter(post({ action: "creer" }), s)).json(), r = await (await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s)).json();
     assert.equal(r.erreur.code, "perso"); assert.match(r.erreur.message, mot); assert.deepEqual(j, [true, "annule"]);
   }
   const imp = { origines: ["https://site.fr"], testeurs: [], utilisateur: () => Promise.resolve({ id: "z", email: "z@exemple.fr" }), testSeul: true, extraire: site, lireLien: null, terminer: () => Promise.resolve(), annuler: () => { j.push("annule"); return Promise.resolve(); }, reserver: (_u: string, p?: boolean) => { j.push(p); return Promise.resolve({ ok: true, id: "e1" }); } } as unknown as Import;
