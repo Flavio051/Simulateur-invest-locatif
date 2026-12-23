@@ -108,11 +108,32 @@ export async function chercher(q: URLSearchParams, dpeMax: string | null, cle: s
   return { biens, lus: lus.length, total: nb(j.total), plafonne: j.total_capped === true, suite: typeof j.next_cursor === "string" ? j.next_cursor : null };
 }
 
-export async function lireFiche(id: string, cle: string, appel: typeof fetch = fetch): Promise<Fiche | null> {
-  const l = await appeler("/listings/" + encodeURIComponent(id), cle, appel);
-  if (!l) return null;
+// deno-lint-ignore no-explicit-any
+function versFiche(l: any): Fiche {
   // deno-lint-ignore no-explicit-any
   const liens = (Array.isArray(l.urls) ? l.urls : []).filter((u: any) => sur(u?.url)).map((u: any) => ({ site: String(u.source?.name || "Annonce"), url: u.url }));
   const t = versTexte(l, liens[0]?.url || "");
   return { ...versBien(l), texte: t.texte, description: String(l.description || "").slice(0, 20000), photos: t.photos, liens, retire: !!l.delisted_at };
+}
+export async function lireFiche(id: string, cle: string, appel: typeof fetch = fetch): Promise<Fiche | null> {
+  const l = await appeler("/listings/" + encodeURIComponent(id), cle, appel);
+  return l && versFiche(l);
+}
+
+/** Une annonce suivie : sa fiche, et de quoi reconstituer son historique (voir suivi.ts). */
+// deno-lint-ignore no-explicit-any
+export interface Releve { fiche: Fiche & { adresse: string; etage: number | null; reference: string }; brut: { fiche: any; historique: any | null } }
+// deno-lint-ignore no-explicit-any
+async function versReleve(l: any, cle: string, appel: typeof fetch): Promise<Releve> {
+  // Sans historique (droit absent, panne), la fiche donne déjà les prix datés : le suivi continue avec eux
+  const historique = await appeler("/listings/" + encodeURIComponent(String(l.id)) + "/history", cle, appel).catch((e) => { console.warn("historique", e instanceof Error ? e.message.slice(0, 80) : "erreur"); return null; });
+  return { fiche: { ...versFiche(l), adresse: typeof l.raw_address === "string" ? l.raw_address : "", etage: nb(l.facts?.floor), reference: typeof l.facts?.reference === "string" ? l.facts.reference.slice(0, 60) : "" }, brut: { fiche: l, historique } };
+}
+export async function releverAnnonce(id: string, cle: string, appel: typeof fetch = fetch): Promise<Releve | null> {
+  const l = await appeler("/listings/" + encodeURIComponent(id), cle, appel);
+  return l && await versReleve(l, cle, appel);
+}
+export async function releverLien(lien: string, cle: string, appel: typeof fetch = fetch): Promise<Releve | null> {
+  const j = await appeler("/listings/lookup?url=" + encodeURIComponent(lien), cle, appel);
+  return j?.listing?.id ? await versReleve(j.listing, cle, appel) : null;
 }

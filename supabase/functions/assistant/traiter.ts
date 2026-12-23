@@ -6,6 +6,8 @@ import { choisirFiches, FICHES, fichesPourIA, lignesSources, sansSources } from 
 import { type Conso, Illisible, nonServi, type Sortie } from "../_shared/ia.ts";
 import { lireBiens, lireChiffres, lireSimulation, pourIA, sansChiffreInvente, type Simulation, simulationPourIA } from "../_shared/etude.ts";
 import { type Droits, pluriel } from "../_shared/formule.ts";
+import { FOURNISSEURS, type Portefeuille, portefeuillePourIA } from "../_shared/portefeuille.ts";
+import { SOURCE_DVF } from "../_shared/dvf.ts";
 import type { Entree, Message } from "./modele.ts";
 import { aReprendre, type ARetenir, contextePourIA, type Conversation, CONVERSATIONS_MAX, type Dossier, estParcours, ligne, lireCriteres, lireMemoire, type Projet, type Souvenir, SOUVENIRS_MAX, type Statut, STATUTS, tableau, titreDe, TITRE_MAX, vueConversation, vueLibre, vueProjet } from "./espace.ts";
 
@@ -26,7 +28,9 @@ export interface Services extends Porte {
   supprimer(user: string, projet: string, discussions: boolean): Promise<void>;
   historique(user: string, projet: string): Promise<Array<{ champ: string; critere: Criteres[string] | null; date: string }>>;
   conversations(user: string): Promise<Conversation[]>; // les plus récentes d'abord
-  creerConversation(user: string, projet: string | null, titre: string): Promise<string>;
+  creerConversation(user: string, projet: string | null, titre: string, bien?: string | null): Promise<string>;
+  parlerDe(user: string, conversation: string, bien: string | null): Promise<void>;
+  portefeuille(user: string): Promise<Portefeuille>;
   renommer(user: string, conversation: string, titre: string): Promise<void>;
   ranger(user: string, conversation: string, projet: string | null, parcours: Parcours | null, reprendre: Criteres): Promise<boolean>;
   supprimerConversation(user: string, conversation: string): Promise<void>;
@@ -47,7 +51,20 @@ export interface Services extends Porte {
 }
 /** MEMOIRE : derniers messages envoyés à l'IA. Le reste est résumé par le projet et la mémoire, pour limiter le coût. */
 export const MESSAGE_MAX = 2000, MEMOIRE = 24;
+/** Le portefeuille n'est joint que si la question peut en parler : il allonge chaque appel à l'IA. */
+const PARLE_BIENS = /portefeuille|suivi|surveill|baiss|hauss|annonce|n[ée]goci|[ée]volu|historique|int[ée]ressant|compar|ventes?\b|dvf|\bbiens?\b|\bprix\b/i;
+const jourFr = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
 
+/** D'où viennent les chiffres d'un bien suivi, écrit par le serveur : l'IA ne peut ni l'oublier ni l'inventer. */
+function sourcesBiens(texte: string, p: Portefeuille, bien: string | null): string[] {
+  const cites = bien ? p.biens.filter((b) => b.id === bien) : p.biens.filter((b) => texte.includes(b.nom)), L: string[] = [];
+  for (const b of cites.slice(0, 4)) {
+    const F = [...new Set(p.evenements.filter((e) => e.bien_id === b.id).map((e) => FOURNISSEURS[e.source] ?? e.source))], m = p.marches.find((x) => x.bien_id === b.id);
+    if (F.length) L.push(`Prix de « ${b.nom} » (${F.join(", ")}${b.releve_le ? `, lu le ${jourFr(b.releve_le)}` : ""})`);
+    if (m?.donnees.etat === "ok" && /vente|m[ée]dian|dvf|fourchette|march[ée]/i.test(texte) && !L.some((x) => x.startsWith(SOURCE_DVF.nom))) L.push(`${SOURCE_DVF.nom}, collecte du ${jourFr(m.collecte_le)} : ${SOURCE_DVF.url}`);
+  }
+  return L;
+}
 export async function traiter(req: Request, s: Services): Promise<Response> {
   const passage = await passer(req, s, 30000, "Message trop long.");
   if (passage instanceof Response) return passage;
@@ -184,7 +201,10 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
     if (!converser) return err(503, "ia", "La conversation n'est pas encore activée. Vous pouvez remplir le résumé à la main.");
     if (!c && conversations.length >= CONVERSATIONS_MAX) return err(409, "limite", "Vous avez atteint 1 000 discussions. Supprimez-en pour en ouvrir une autre.");
     const [fil, souvenirs, dossier] = await Promise.all([c ? s.messages(user.id, c.id) : [], s.souvenirs(user.id), p ? s.dossier(user.id, p.id) : null]);
-    const messages = fil.slice(-MEMOIRE), contexte = contextePourIA(p, souvenirs, dossier);
+    // Le bien suivi dont on parle : celui de la demande, sinon celui de la discussion. Vide : la personne ne veut plus en parler.
+    const vise0 = d.suivi === undefined ? c?.bien_id ?? null : typeof d.suivi === "string" ? d.suivi : null, demandes = [question, ...fil.filter((m) => m.auteur === "personne").slice(-2).map((m) => m.texte)];
+    const pf = vise0 || demandes.some((t) => PARLE_BIENS.test(t)) ? await s.portefeuille(user.id) : null, suivi = pf?.biens.find((b) => b.id === vise0) ?? null, suivis = pf && portefeuillePourIA(pf, suivi?.id ?? null, date);
+    const messages = fil.slice(-MEMOIRE), contexte = { ...contextePourIA(p, souvenirs, dossier), ...(suivis ? { portefeuille: suivis } : {}) };
     const res = await s.reserver(user.id, !!perso);
     if (!res.ok || !res.id) return err(429, res.motif || "quota", "La limite de messages du jour est atteinte. Vous pouvez continuer à remplir le résumé à la main.");
     const dits = messages.filter((m) => m.auteur === "personne").map((m) => m.texte), fiches = choisirFiches(question, dits.at(-1));
@@ -204,13 +224,14 @@ export async function traiter(req: Request, s: Services): Promise<Response> {
       const declarees = Array.isArray(b.sources) ? b.sources : [];
       const citees = FICHES.filter((x) => fiches.includes(x) && (declarees.includes(x.id) || (sansChiffreInvente(v.texte, donnees).retirees > 0 && sansChiffreInvente(v.texte, [...donnees, ...fiches.filter((y) => y !== x).map((y) => y.texte)]).retirees > 0)));
       const calcul = calculer(b.calcul, { sources: [question, ...dits, ...projet, details ? JSON.stringify(simulation?.chiffres ?? {}) : ""], reglages });
-      reponse = [v.texte, v.retirees ? "J'ai retiré une partie de ma réponse : elle citait un chiffre que je ne peux pas vérifier." : "", calcul, lignesSources(citees.slice(0, 4))].filter(Boolean).join("\n\n").slice(0, 6000);
+      reponse = [v.texte, v.retirees ? "J'ai retiré une partie de ma réponse : elle citait un chiffre que je ne peux pas vérifier." : "", calcul, lignesSources(citees.slice(0, 4), pf ? sourcesBiens(v.texte, pf, suivi?.id ?? null) : [])].filter(Boolean).join("\n\n").slice(0, 6000);
       const parcours = estParcours(b.parcours) ? b.parcours : null;
       const ch = controler(b.changements, question, parcours ?? parcoursActuel, criteres, date);
       const choix = (Array.isArray(b.choix) ? b.choix : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 60)).slice(0, 5);
       const retenus = lireMemoire(b.memoire, question, p?.id ?? null, souvenirs);
       // La discussion n'est créée qu'avec sa première réponse : un échec ne laisse pas de discussion vide
-      const id = c?.id ?? await s.creerConversation(user.id, p?.id ?? null, titreDe(question, b.titre));
+      const id = c?.id ?? await s.creerConversation(user.id, p?.id ?? null, titreDe(question, b.titre), suivi?.id ?? null);
+      if (c && (c.bien_id ?? null) !== (suivi?.id ?? null)) await s.parlerDe(user.id, c.id, suivi?.id ?? null);
       let garde = false;
       try { garde = await s.enregistrer(user.id, { projet: p?.id ?? null, conversation: id, parcours, poser: ch.poser, retirer: ch.retirer, question, reponse, choix, souvenirs: retenus }); }
       finally { if (!garde && !c) await s.supprimerConversation(user.id, id).catch(() => {}); }

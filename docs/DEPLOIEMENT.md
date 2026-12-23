@@ -254,6 +254,52 @@ node tests/assistant.navigateur.js
 GOTRUE=… POSTGREST=… MIGRATIONS_AUTH=… node tests/connexion.navigateur.js
 ```
 
+## Portefeuille : biens suivis et historique des prix
+
+### Ordre de mise en ligne
+
+1. Les migrations de l'espace de travail (section précédente), puis `20261223120000_portefeuille.sql`. Elle n'efface rien.
+2. Fonctions `portefeuille` (nouvelle), `assistant` et `trouver-biens`.
+3. Le site. Pour l'éteindre : `portefeuilleActif: false` dans `config.js`.
+
+Aucune variable nouvelle. La fonction utilise `REGROUPE_IMMO_API_KEY`, `TESTEURS_CATALOGUE` et `ORIGINES_AUTORISEES`, déjà réglées. Sans clé, ou pour un compte absent des testeurs, les biens se suivent à la main.
+
+### D'où viennent les données
+
+| Source | Ce qu'elle apporte | Coût |
+| --- | --- | --- |
+| Regroupe Immo (compte existant) | Reconnaître un lien, prix du jour, historique des prix, retraits, autres sites | Une annonce compte une fois par mois dans le quota, même relue. Essai : 1 000 annonces. Ensuite 190 € HT par mois pour 100 000 annonces : aucun abonnement n'est pris par ce code |
+| Demandes de valeurs foncières (DGFiP, fichiers géolocalisés d'Etalab) | Ventes réelles, dates, surfaces, distances | Gratuit, Licence Ouverte 2.0 |
+| Géoplateforme (IGN) | Position d'une adresse saisie, fond de carte | Gratuit, sans clé |
+
+Pillr Data n'est pas branché : son contrat interdit de réafficher les données sans autorisation. Aucun portail d'annonces n'est lu directement : un lien que le fournisseur ne connaît pas se complète à la main.
+
+### Règles
+
+- Tables : `biens` (l'identité, stable), `biens_annonces` (les annonces d'un bien), `biens_evenements` (prix et changements datés), `biens_alertes`, `biens_marche` (dernières ventes lues). Un compte lit ses seules lignes ; seules les fonctions écrivent. `conversations.bien_id` relie une discussion à un bien. L'export du compte contient ces tables, la suppression du compte les efface.
+- Un événement est « confirmé » (daté par le fournisseur), « reconstruit » (constaté entre deux lectures, date approximative, rond vide sur la courbe) ou « saisi » (noté par la personne).
+- Deux biens ne sont jamais réunis d'office : la page montre les points communs et les différences, la personne décide.
+- Les prix sont relus quand la personne ouvre son portefeuille ou une fiche, au plus toutes les 12 heures dans la liste. Aucune lecture en arrière-plan, donc aucune annonce comptée sans visite. Les alertes s'affichent dans le site, sans e-mail.
+- « Chercher d'autres annonces de ce bien » lit jusqu'à 10 annonces : la fenêtre le dit avant.
+- Seule l'adresse de la première photo est conservée ; les autres sont relues à l'ouverture.
+- Nombre de biens par formule : `formules.biens_max`.
+- Fin du contrat Regroupe Immo : `effacer_fournisseur('regroupe-immo')` efface aussi ce qui vient de lui dans le portefeuille.
+
+### Limites à connaître
+
+- Le fournisseur ne signale pas les changements d'agence : ils se notent à la main.
+- L'historique commence à la première observation du fournisseur, qui peut être postérieure à la mise en vente.
+- DVF : ventes publiées avec environ six mois de retard ; absentes en Alsace, en Moselle et à Mayotte ; rien sur l'état, l'étage ou la vue. Sous un nombre suffisant de ventes, aucun repère n'est affiché.
+- Le repère indicatif est la moitié centrale des ventes comparables rapportée à la surface. Ce n'est pas une estimation d'expert.
+
+### Tests
+
+```sh
+deno test --allow-env supabase/functions/portefeuille supabase/functions/assistant/portefeuille.test.ts
+sh tests/base.sh
+node tests/portefeuille.navigateur.js   # ordinateur et téléphone, en mode démonstration
+```
+
 ## Alertes, prêtes et éteintes
 
 Une alerte suit un projet : la fonction `veille` cherche les biens mis en vente depuis le dernier passage, les note avec la même règle que la recherche, et garde la référence et la note de ceux qui atteignent la note choisie. Aucune annonce n'est copiée, aucune IA n'est appelée, aucun e-mail n'est envoyé.

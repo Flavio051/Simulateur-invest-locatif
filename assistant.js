@@ -18,8 +18,8 @@ const GROUPES_VENTE = { exact: "Annonces proches de votre bien", verifier: "Une 
 /* Résultats gardés en mémoire par projet, avec les critères utilisés : revenir sur l'écran ne relance pas de recherche. */
 const recherches = {}, POSITION = {};
 /* Par projet : suivis = { référence: { statut, commentaire, loyer } } ; favoris = { biens, pour } relus chez le fournisseur ; etudes = biens analysés à l'écran ; loyers saisis.
-   Par discussion : sujets = biens joints aux messages ; parle = la simulation affichée est jointe aux messages. fiches : annonces complètes déjà lues. */
-const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {}, secteurs = {}, parle = {}, analyses = {}; // analyses : les plus récentes, relues sur le serveur
+   Par discussion : sujets = biens joints aux messages ; parle = la simulation affichée est jointe aux messages ; bienParle = le bien du portefeuille dont on parle, { id, nom }, ou null. fiches : annonces complètes déjà lues. */
+const suivis = {}, favoris = {}, etudes = {}, sujets = {}, loyers = {}, fiches = {}, secteurs = {}, parle = {}, bienParle = {}, analyses = {}; // analyses : les plus récentes, relues sur le serveur
 /* L'espace de travail se redessine à chaque changement. */
 const signaler = () => racine.dispatchEvent(new Event("bilan-assistant"));
 let onglet = "resultats", charge = false, tri = "note";
@@ -240,14 +240,16 @@ function fil(ou) {
     + (choix.length ? `<div class="as-choix">${choix.map(c => `<button type="button" class="btn sm" data-as-choix="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : "") + `</div>`;
   const moi = ou === "reponse" && [...z.querySelectorAll(".moi")].pop(); z.scrollTop = moi ? moi.offsetTop - z.offsetTop - 8 : ou === "bas" ? z.querySelector(".as-debut") ? 0 : z.scrollHeight : haut;
   const b = $("[data-as-form] [type=submit]"); if (b) b.disabled = !!attente;
-  const q = $(".as-sujet"), S = sujets[E.cle], sim = simJointe(); if (!q) return;
-  q.innerHTML = S || sim ? `<span>À propos de : <b>${esc((S ? S.map(nomBien) : []).concat(sim ? `votre simulation « ${sim.nom} »` : []).join(" et de "))}</b></span><button type="button" class="lnk" data-as-sujet>Ne plus en parler</button>` : "";
+  const q = $(".as-sujet"), S = sujets[E.cle], sim = simJointe(), bien = bienSuivi(E.cle); if (!q) return;
+  q.innerHTML = S || sim || bien ? `<span>À propos de : <b>${esc((S ? S.map(nomBien) : bien ? [bien.nom] : []).concat(sim ? `votre simulation « ${sim.nom} »` : []).join(" et de "))}</b></span><button type="button" class="lnk" data-as-sujet>Ne plus en parler</button>` : "";
 }
 /* La simulation réglée dans le simulateur : celle du bien dont on parle, reconnue à l'adresse de son annonce, ou celle affichée si la personne en parle. */
 const adresse = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/#.*$/, "").replace(/\/$/, "");
 const simDe = id => { const L = (fiches[id] && fiches[id].liens || []).map(l => adresse(l.url)).filter(Boolean); return L.length && B.simulations().find(x => L.includes(adresse(x.url))) || null; };
 const simAffichee = () => B.simulations().find(x => x.affichee && !B.moteur.simuler(x.s).manque.length) || null;
-const simJointe = () => { const S = sujets[E.cle]; return S ? S.length === 1 && loue() ? simDe(S[0]) : null : parle[E.cle] ? simAffichee() : null; };
+/* Le bien suivi dont on parle : celui choisi dans sa fiche, sinon celui auquel la discussion est rattachée */
+const bienSuivi = cle => { const F = racine.BilanPortefeuille; if (!F || sujets[cle]) return null; if (cle in bienParle) return bienParle[cle]; const id = E.conversation && E.cle === cle && E.conversation.bien_id; return id ? { id, nom: F.nom(id) || "un bien de votre portefeuille" } : null; };
+const simJointe = () => { const S = sujets[E.cle]; return S ? S.length === 1 && loue() ? simDe(S[0]) : null : parle[E.cle] && !bienSuivi(E.cle) ? simAffichee() : null; };
 const reglages = s => { if (!s) return null; const o = {}; for (const k in B.moteur.NOUVELLE_SIM) if (k in s && !["name", "adresse", "note", "justifLoyer", "marche", "profil"].includes(k)) o[k] = s[k]; return o; }; // de quoi refaire le calcul sur le serveur : ni nom, ni adresse, ni notes
 const PARLE_SIM = /simul|r[ée]gime|cash|\blmnp\b|\bsci\b|micro|fiscal|imp[ôo]t|rendement|rentab|enrichi|amorti|revente|plus-value|\btri\b|mensualit|apport|charges|sc[ée]nario|et si\b/i; // sans bien choisi, ces mots parlent de la simulation affichée
 
@@ -286,8 +288,10 @@ function poser(p) {
 }
 async function envoyer(texte) {
   const cle = E.cle, ecran = E; texte = texte.trim(); if (!texte || attentes[cle] || !E.ia) return; const ids = sujets[cle] || [];
-  if (!ids.length && PARLE_SIM.test(texte) && simAffichee()) parle[cle] = true;
-  const sim = simJointe(), corps = { action: "message", conversation: E.conversation ? E.conversation.id : undefined, projet: E.conversation || libre() ? undefined : E.projet.id, texte, biens: ids.map(id => pourAssistant(id, ids.length === 1 && !sim)), simulation: sim ? racine.BilanAnalyse.simulation(B.moteur, sim.s) : null, reglages: reglages(sim ? sim.s : ids.length === 1 ? analyse(ids[0]).sim : null) };
+  const F = racine.BilanPortefeuille, lien = F && F.demande(texte); if (lien) { brouillons[cle] = ""; if ($("#as-texte")) $("#as-texte").value = ""; return void F.ajouter(lien); } // « suis ce bien : lien » : l'ajout s'ouvre avec ce lien
+  const bien = bienSuivi(cle), etude = bien && F.etude(bien.id);
+  if (!ids.length && !bien && PARLE_SIM.test(texte) && simAffichee()) parle[cle] = true;
+  const sim = simJointe(), corps = { action: "message", conversation: E.conversation ? E.conversation.id : undefined, projet: E.conversation || libre() ? undefined : E.projet.id, texte, suivi: bien ? bien.id : cle in bienParle ? null : undefined, biens: etude ? [etude] : ids.map(id => pourAssistant(id, ids.length === 1 && !sim)), simulation: sim ? racine.BilanAnalyse.simulation(B.moteur, sim.s) : null, reglages: reglages(sim ? sim.s : ids.length === 1 ? analyse(ids[0]).sim : null) };
   const debut = vierge(); attentes[cle] = texte; delete soucis[cle]; delete retenus[cle]; refuses = []; brouillons[cle] = ""; if ($("#as-texte")) { $("#as-texte").value = ""; ajuster($("#as-texte")); } if (debut) dessiner(); else fil("bas"); signaler();
   let r = null, err = null; try { r = await serveur(corps); } catch (e) { err = e; }
   delete attentes[cle]; if (!E) return; // déconnexion pendant la réponse
@@ -297,7 +301,7 @@ async function envoyer(texte) {
     if (E.cle === cle) { if (!soucis[cle].renvoi) { const t = $("#as-texte"); if (t && !t.value) { t.value = brouillons[cle]; ajuster(t); } garder(texte); } fil("bas"); }
     return signaler();
   }
-  const c = r.conversation; for (const M of [sujets, parle, brouillons]) if (cle in M && cle !== c.id) { M[c.id] = M[cle]; delete M[cle]; }
+  const c = r.conversation; for (const M of [sujets, parle, bienParle, brouillons]) if (cle in M && cle !== c.id) { M[c.id] = M[cle]; delete M[cle]; }
   const connus = E.souvenirs.map(x => x.id); if (r.souvenirs) { E.souvenirs = r.souvenirs; retenus[c.id] = r.souvenirs.filter(x => x.projet_id && !connus.includes(x.id)).map(x => x.texte); }
   E.conversations = [c].concat(E.conversations.filter(x => x.id !== c.id)); if (!r.projet.libre) { const i = E.projets.findIndex(x => x.id === r.projet.id); if (i >= 0) E.projets[i] = r.projet; }
   if (E !== ecran) { if (E.conversation && E.conversation.id === c.id) await charger({ conversation: c.id }).catch(() => {}); return signaler(); } // la personne est allée ailleurs : la réponse est enregistrée, et relue si la discussion est de nouveau à l'écran
@@ -548,7 +552,7 @@ document.addEventListener("click", async ev => {
   if (c("[data-as-fermer-etude]")) { delete etudes[E.projet.id]; biens(); $(".as-biens").scrollTop = POSITION[E.projet.id] || 0; return; }
   if (c("[data-as-seul]")) return etudier(etudes[E.projet.id].slice(0, 1));
   if (b = c("[data-as-demander]")) return demander(b.dataset.asDemander);
-  if (c("[data-as-sujet]")) { delete sujets[E.cle]; delete parle[E.cle]; return fil(); }
+  if (c("[data-as-sujet]")) { delete sujets[E.cle]; delete parle[E.cle]; bienParle[E.cle] = null; return fil(); }
   if (b = c("[data-as-loyer-sim]")) return poserLoyer({ dataset: { asLoyer: b.dataset.asLoyerSim }, value: String(loyerSim(b.dataset.asLoyerSim)) });
   if (c("[data-as-suite]")) return chercher(recherches[E.projet.id].cles, true);
   if (b = c("[data-as-voir]")) return voir(b.dataset.asVoir);
@@ -580,11 +584,12 @@ document.addEventListener("submit", ev => {
 /* Ce que l'espace de travail utilise. Il affiche ; tout ce qui agit sur une discussion ou sur les biens reste ici. */
 const cadrer = (p, sous) => { edition = ""; panneau = p; if (p === "resume") cote = true; if (sous) { onglet = sous; delete etudes[E.projet.id]; } dessiner(); };
 /* Déconnexion : plus rien du compte ne reste à l'écran ni en mémoire. */
-const vider = () => { vue++; E = null; for (const M of [recherches, suivis, favoris, etudes, sujets, loyers, fiches, secteurs, parle, analyses, attentes, soucis, brouillons, retenus]) for (const k in M) delete M[k]; hote.innerHTML = ""; try { localStorage.removeItem(GARDE); } catch (e) {} };
+const vider = () => { vue++; E = null; for (const M of [recherches, suivis, favoris, etudes, sujets, loyers, fiches, secteurs, parle, bienParle, analyses, attentes, soucis, brouillons, retenus]) for (const k in M) delete M[k]; hote.innerHTML = ""; try { localStorage.removeItem(GARDE); } catch (e) {} };
 racine.BilanAssistant = {
   vider, hote, etat: () => E, serveur, charger, nouvelle, agir, relire, viser, icone, nom, lisible, utile, cherchable, vend, loue, trier, points, suivi, libelle: CHERCHER, groupes: GROUPES, enCours: () => ({ message: !!attentes[E.cle], recherche: cherche }), repond: id => !!attentes[id],
   montrer: cadrer, dire: t => { cadrer("conversation"); envoyer(t); }, chercher: () => { cadrer("biens", "resultats"); chercher([]); }, etudier: id => { cadrer("biens", "resultats"); etudier([id]); }, voir,
-  parlerSimulation: () => { if (!simAffichee()) return false; delete sujets[E.cle]; parle[E.cle] = true; fil(); return true; },
+  parlerDuBien: b => { delete sujets[E.cle]; delete parle[E.cle]; bienParle[E.cle] = b; fil(); },
+  parlerSimulation: () => { if (!simAffichee()) return false; delete sujets[E.cle]; bienParle[E.cle] = null; parle[E.cle] = true; fil(); return true; },
   garder: (id, oui, dire) => suivre(id, oui ? { statut: "favori", apercu: apercu(id) } : { statut: null }, dire),
   resultats: () => { const R = recherches[E.projet.id]; return R && Object.assign({ perime: !R.erreur && R.pour !== empreinte(E.projet) }, R); },
   favoris: () => { const F = favoris[E.projet.id]; if ((!F || (!F.erreur && perime(F, E.projet))) && !charge) lireFavoris(); return F && !perime(F, E.projet) ? F : null; }, relireFavoris: () => { delete favoris[E.projet.id]; signaler(); },

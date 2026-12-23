@@ -13,5 +13,5 @@ for m in supabase/migrations/*.sql; do
 done
 neuve
 for m in supabase/migrations/*.sql; do passer "$m"; done
-for t in assistant sauvegardes formules alertes cle; do essai "tests/$t.sql"; done
+for t in assistant sauvegardes formules alertes cle portefeuille; do essai "tests/$t.sql"; done
 dropdb "$base"

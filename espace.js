@@ -3,7 +3,7 @@
    Aucune recherche d'annonces ne part sans un clic, car elle utilise un quota. */
 (function (racine) {
 "use strict";
-const conf = racine.BILAN_CONFIG || {}, B = racine.BilanLocatif, C = racine.BilanCompte, A = racine.BilanAssistant, X = racine.BilanConnexion;
+const conf = racine.BILAN_CONFIG || {}, B = racine.BilanLocatif, C = racine.BilanCompte, A = racine.BilanAssistant, X = racine.BilanConnexion, F = racine.BilanPortefeuille; // F : biens suivis, absent si la fonction est éteinte
 if (!B || !C || !A || !X) return;
 const { esc } = B, PAGE = "bilan-locatif-page", corps = document.body, nf = (v, n) => B.nf(n || 0).format(v), maj = t => t ? t[0].toUpperCase() + t.slice(1) : "";
 let route = { page: "simulateur" }, etat = "vide", souci = "", tour = 0, message = "", annonce = ""; // etat : vide, charge, connexion, erreur, pret ; annonce : dernier projet signalé aux alertes
@@ -126,7 +126,7 @@ body.en-espace #tt.m{left:50%!important;right:auto;top:auto!important;bottom:26p
   body.en-espace #tt.m{left:12px!important;right:12px;top:calc(60px + env(safe-area-inset-top,0px))!important;bottom:auto!important;transform:none}
   .es-page{padding:18px 16px 26px}.es-page .card{padding:15px}
   .es-chat{padding:10px 14px 8px}
-  .es-bas{display:grid;grid-template-columns:repeat(4,1fr);flex:none;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
+  .es-bas{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:none;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
   .es-bas button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;border:0;border-radius:12px;background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
   .es-bas svg{width:22px;height:22px}.es-bas [aria-current=page]{color:var(--accent-ink)}
   .es-saisie .es-bas,.es-saisie .es-demo{display:none}
@@ -149,25 +149,25 @@ document.head.appendChild(style);
 const TRACES = {
   menu: "M4 7h16M4 12h16M4 17h16", fermer: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", bulle: "M4 5h16v11H10l-5 4v-4H4z", tableau: "M4 4.5h7v8H4zM13.5 4.5H20v5h-6.5zM13.5 12H20v7.5h-6.5zM4 15h7v4.5H4z", simulateur: "M4 20h16M7 16v-4M12 16V7M17 16v-7",
   lieu: "M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21zM12 12.8a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z", loupe: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3 20 20", reglages: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-  points: "M5.5 12h.01M12 12h.01M18.5 12h.01", projet: "M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z", eclair: "M13 3 5 14h6l-1 7 8-11h-6z"
+  points: "M5.5 12h.01M12 12h.01M18.5 12h.01", biens: "M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M8.5 16l2.5-2.5 2 1.5 2.8-3", projet: "M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z", eclair: "M13 3 5 14h6l-1 7 8-11h-6z"
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TRACES[k]}" fill="none" stroke="currentColor" stroke-width="${k === "points" ? 3.2 : 1.8}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const LOGO = document.querySelector(".top .brand svg").outerHTML;
 const zone = document.createElement("div"); zone.className = "es"; zone.id = "espace"; zone.hidden = true;
 zone.innerHTML = `<aside class="es-cote" id="es-cote" aria-label="Navigation"><div class="es-marque">${LOGO}Bilan Locatif<button type="button" class="es-ic" data-es-tiroir aria-label="Fermer le menu">${ic("fermer")}</button></div>
     <button type="button" class="es-lien es-neuve" data-es-aller="discussion">${ic("plus")}Nouvelle discussion</button>
-    <nav aria-label="Pages"><button type="button" class="es-lien" data-es-aller="tableau">${ic("tableau")}Tableau de bord</button><button type="button" class="es-lien" data-es-aller="simulateur">${ic("simulateur")}Simulateur</button>${conf.catalogueActif ? `<button type="button" class="es-lien" data-tr-ouvrir>${ic("lieu")}Trouver un bien</button>` : ""}</nav>
+    <nav aria-label="Pages"><button type="button" class="es-lien" data-es-aller="tableau">${ic("tableau")}Tableau de bord</button>${F ? `<button type="button" class="es-lien" data-es-aller="portefeuille">${ic("biens")}Portefeuille<span class="pf-n" data-pf-n></span></button>` : ""}<button type="button" class="es-lien" data-es-aller="simulateur">${ic("simulateur")}Simulateur</button>${conf.catalogueActif ? `<button type="button" class="es-lien" data-tr-ouvrir>${ic("lieu")}Trouver un bien</button>` : ""}</nav>
     <div class="es-cherche">${ic("loupe")}<input type="search" id="es-cherche" placeholder="Rechercher" aria-label="Rechercher dans vos projets et discussions" autocomplete="off" maxlength="80"></div>
     <div class="es-listes" id="es-listes"></div><div class="es-moi" id="es-moi"></div></aside>
   <div class="es-voile" data-es-tiroir></div>
   <div class="es-corps">${conf.demo ? `<div class="es-demo"><span><b>Démonstration.</b> Données inventées, gardées seulement dans ce navigateur.</span><button type="button" class="lnk" data-es-recommencer>Tout effacer</button></div>` : ""}<header class="es-barre"><button type="button" class="es-ic" data-es-tiroir aria-label="Ouvrir le menu" aria-controls="es-cote">${ic("menu")}</button><b id="es-ou"></b><button type="button" class="es-ic" data-es-aller="discussion" aria-label="Nouvelle discussion">${ic("plus")}</button></header>
     <main class="es-page" id="es-page" tabindex="-1"></main><main class="es-chat" id="es-chat" hidden></main>
-    <nav class="es-bas" aria-label="Pages">${[["tableau", "tableau", "Tableau"], ["discussion", "bulle", "Discussion"], ["simulateur", "simulateur", "Simulateur"], ["parametres", "reglages", "Paramètres"]].map(([p, i, t]) => `<button type="button" data-es-aller="${p === "discussion" ? "reprendre" : p}" data-page="${p}">${ic(i)}${t}</button>`).join("")}</nav></div>`;
+    <nav class="es-bas" aria-label="Pages">${[["tableau", "tableau", "Tableau"]].concat(F ? [["portefeuille", "biens", "Portefeuille"]] : [], [["discussion", "bulle", "Discussion"], ["simulateur", "simulateur", "Simulateur"], ["parametres", "reglages", "Paramètres"]]).map(([p, i, t]) => `<button type="button" data-es-aller="${p === "discussion" ? "reprendre" : p}" data-page="${p}">${ic(i)}${t}${p === "portefeuille" ? `<span class="pf-n" data-pf-n></span>` : ""}</button>`).join("")}</nav></div>`;
 corps.appendChild(zone);
 const page = zone.querySelector("#es-page"), chat = zone.querySelector("#es-chat"), $ = s => zone.querySelector(s);
 // Le simulateur garde sa page : une navigation en haut, un bouton en bas sur téléphone, et l'assistant dans un volet
 const nav = document.createElement("nav"); nav.className = "es-nav"; nav.setAttribute("aria-label", "Pages");
-nav.innerHTML = `<button type="button" data-es-aller="reprendre">Discussion</button><button type="button" data-es-aller="tableau">Tableau de bord</button><button type="button" data-es-aller="simulateur" aria-current="page">Simulateur</button>`;
+nav.innerHTML = `<button type="button" data-es-aller="reprendre">Discussion</button><button type="button" data-es-aller="tableau">Tableau de bord</button>${F ? `<button type="button" data-es-aller="portefeuille">Portefeuille</button>` : ""}<button type="button" data-es-aller="simulateur" aria-current="page">Simulateur</button>`;
 document.querySelector(".top .brand").after(nav);
 const bas = document.querySelector("#m-nav"); bas.classList.add("es-4");
 bas.insertAdjacentHTML("afterbegin", `<button type="button" data-es-aller="tableau"><span class="pi">${ic("tableau")}</span><span>Mon espace</span></button>`);
@@ -178,7 +178,7 @@ const volet = document.createElement("aside"); volet.className = "es-volet"; vol
 volet.innerHTML = `<div class="es-volet-h"><button type="button" class="btn sm" data-es-agrandir>Ouvrir en grand</button><button type="button" class="es-ic" data-es-fermer-volet aria-label="Fermer l'assistant">${ic("fermer")}</button></div><div></div>`; corps.appendChild(volet);
 
 /* ---------- Navigation ---------- */
-const lireRoute = h => { const m = String(h || "").match(/^#?\/(tableau|discussion|projet|parametres|simulateur)(?:\/([\w-]+))?(?:\/([\w-]+))?$/); return m && !(m[1] === "projet" && !m[2]) ? { page: m[1], id: m[2] || "", sous: m[3] || "" } : null; };
+const lireRoute = h => { const m = String(h || "").match(/^#?\/(tableau|portefeuille|discussion|projet|parametres|simulateur)(?:\/([\w-]+))?(?:\/([\w-]+))?$/); return m && !(m[1] === "projet" && !m[2]) ? { page: m[1], id: m[2] || "", sous: m[3] || "" } : null; };
 const adresse = r => "#/" + [r.page, r.id, r.sous].filter(Boolean).join("/"), ici = () => corps.classList.contains("en-espace");
 /* sansAdresse : l'aperçu publié ailleurs que sur le site ne peut pas changer son adresse, seul l'historique avance. */
 const noterAdresse = (r, remplace) => { try { history[remplace ? "replaceState" : "pushState"]({ espace: adresse(r) }, "", conf.sansAdresse ? undefined : adresse(r)); } catch (e) {} };
@@ -205,7 +205,7 @@ async function preparer(r) {
     if (r.page === "discussion" && r.id && r.id !== "projet") { if (!(E && E.conversation && E.conversation.id === r.id)) { chat.classList.add("attend"); await A.charger({ conversation: r.id }); } }
     else if (r.page === "projet" || (r.page === "discussion" && r.id === "projet")) { const p = r.page === "projet" ? r.id : r.sous; if (!E || !(E.projet.id === p && !E.conversation)) { if (!E || !A.nouvelle(p)) await A.charger({ projet: p }); } }
     else if (!E) await A.charger({}); else if (r.page === "discussion" && !(E.projet.libre && !E.conversation)) A.nouvelle(null);
-    if (n !== tour) return; etat = "pret"; await saluer(); if (n !== tour) return; dessiner(true);
+    if (n !== tour) return; etat = "pret"; await saluer(); if (n !== tour) return; if (F) { if (r.page === "portefeuille") F.entrer(r.id); else F.compter(); } dessiner(true);
     if (r.page === "tableau" || r.page === "projet") await lireDossier(n);
   } catch (e) {
     if (n !== tour) return; if (e.code === "discussion" || e.code === "projet") { B.toast(e.message); return aller("tableau", true); }
@@ -256,23 +256,23 @@ function dessinerCote() {
 }
 
 /* ---------- Pages ---------- */
-const TITRES = { tableau: "Tableau de bord", discussion: "Discussion", projet: "Projet", parametres: "Paramètres" };
+const TITRES = { tableau: "Tableau de bord", discussion: "Discussion", projet: "Projet", parametres: "Paramètres", portefeuille: "Portefeuille" };
 function dessiner(arrivee) {
   if (!ici()) return; const E = A.etat(), pret = etat === "pret" && E, disc = route.page === "discussion" && pret;
   dessinerCote(); chat.hidden = !disc; page.hidden = !!disc; page.toggleAttribute("aria-busy", etat === "charge"); if (A.hote.parentElement !== chat) chat.appendChild(A.hote);
-  $("#es-ou").textContent = !pret ? "Bilan Locatif" : disc && !E.projet.libre ? E.projet.nom : route.page === "projet" ? E.projet.nom : TITRES[route.page];
+  $("#es-ou").textContent = !pret ? "Bilan Locatif" : disc && !E.projet.libre ? E.projet.nom : route.page === "projet" ? E.projet.nom : route.page === "portefeuille" && F ? F.titre(route) : TITRES[route.page];
   if (disc) { if (arrivee) A.viser(); return; }
   const actif = document.activeElement, garde = page.querySelector("[data-espace-alertes]"), saisi = [...page.querySelectorAll("input[id],textarea[id],select[id]")].filter(x => x.type !== "password").map(x => [x.id, x.value, x.defaultValue]), sel = actif && page.contains(actif) && actif.id ? [actif.id, actif.selectionStart] : null, ouverts = [...page.querySelectorAll("details[open][id]")].map(x => x.id);
-  const focus = actif && page.contains(actif) && [...actif.attributes].filter(x => /^data-es-/.test(x.name)).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
+  const focus = actif && page.contains(actif) && [...actif.attributes].filter(x => /^data-(es|pf)-/.test(x.name)).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
   if (etat === "connexion") { if (page.querySelector(".cx")) return; page.innerHTML = `<section class="card es-seul"><h1>Votre espace immobilier</h1><p>Vos projets, vos discussions et vos analyses, retrouvés sur tous vos appareils.</p>${X.bloc("connexion")}<p class="hint" style="margin:18px 0 0">Le simulateur reste ouvert à tous. <button type="button" class="lnk" data-es-aller="simulateur">L'utiliser sans compte</button></p></section>`; return X.animer(page); }
   if (etat === "erreur") { page.innerHTML = `<section class="card es-seul"><h1>Votre espace ne s'ouvre pas</h1><p>${esc(souci)}</p><button type="button" class="btn primary" data-es-relire>Réessayer</button></section>`; return; }
   if (!pret) { page.innerHTML = `<section class="es-seul" role="status"><p>Ouverture de votre espace…</p></section>`; return; }
-  page.innerHTML = (message ? `<p class="msg err" role="alert" style="margin-bottom:14px">${esc(message)}</p>` : "") + (route.page === "projet" ? pageProjet(E) : route.page === "parametres" ? pageParametres(E) : pageTableau(E));
+  page.innerHTML = (message ? `<p class="msg err" role="alert" style="margin-bottom:14px">${esc(message)}</p>` : "") + (route.page === "projet" ? pageProjet(E) : route.page === "parametres" ? pageParametres(E) : route.page === "portefeuille" && F ? F.html(route) : pageTableau(E));
   for (const id of ouverts) { const d = page.querySelector("#" + id); if (d) d.open = true; }
   for (const [id, v, d] of saisi) { const x = page.querySelector("#" + CSS.escape(id)); if (x && !arrivee && v !== d) x.value = v; } // une mise à jour n'efface pas ce qui est en cours de saisie
   if (sel && page.querySelector("#" + CSS.escape(sel[0]))) { const x = page.querySelector("#" + CSS.escape(sel[0])); x.focus({ preventScroll: true }); try { x.setSelectionRange(sel[1], sel[1]); } catch (e) {} }
   else if (focus && page.querySelector(focus)) page.querySelector(focus).focus({ preventScroll: true });
-  if (route.page !== "projet") return;
+  if (F) F.apres(page); if (route.page !== "projet") return;
   const P = E.projet, z = lieuDe(P), a = page.querySelector("[data-espace-alertes]"); if (garde && a && garde.dataset.projet === P.id) a.replaceWith(garde); // contenu rempli par une autre partie du site
   if (annonce !== P.id + z) { annonce = P.id + z; racine.dispatchEvent(new CustomEvent("bilan-espace", { detail: { projet: P.id, zone: z } })); }
 }
@@ -370,7 +370,7 @@ function pageProjet(E) {
     ${composer("Une question sur ce projet ?", P.id)}
     <div class="es-grille"><div class="es-col">
       ${bloc("Discussions", disc.length ? liste(disc.map(c => `<li><button type="button" class="plein" data-es-conv="${esc(c.id)}"><b>${esc(c.titre)}</b><small>${maj(quand(c.modifie_le))}</small></button><button type="button" class="es-ic" data-es-menu="${esc(c.id)}" aria-label="Actions : ${esc(c.titre)}" aria-haspopup="menu">${ic("points")}</button></li>`)) : vide("Aucune discussion dans ce projet."), E.conversations.some(c => c.projet_id !== P.id) ? `<button type="button" class="lnk" data-es-rattacher="${esc(P.id)}">Rattacher une discussion</button>` : "")}
-      <section class="card" data-espace-alertes data-projet="${esc(P.id)}"></section>${P.parcours ? recommandes(P) + favoris() + analyses() : ""}
+      ${F ? F.duProjet(P.id) : ""}<section class="card" data-espace-alertes data-projet="${esc(P.id)}"></section>${P.parcours ? recommandes(P) + favoris() + analyses() : ""}
       ${bloc("Simulations", sims.length ? liste(sims.map(s => `<li><div><b>${esc(s.nom)}</b><small>${esc([resultat(s.chiffres), "ajoutée " + quand(s.date)].filter(Boolean).join(" · "))}</small></div><div class="ctas"><button type="button" class="btn sm" data-es-sim="${esc(s.simulation)}">Ouvrir</button><button type="button" class="btn sm" data-es-delier="${esc(s.simulation)}">Retirer</button></div></li>`)) : vide("Ajoutez ici les simulations faites pour ce projet : l'assistant connaîtra leurs résultats."), `<button type="button" class="lnk" data-es-lier-ici="${esc(P.id)}">Ajouter une simulation</button>`)}
     </div><aside class="es-col">${resume(E)}
       ${bloc("Mémoire du projet", (memoire.length ? liste(memoire.map(ligneSouvenir)) : vide("Vos décisions et vos contraintes, utilisées seulement dans ce projet.")) + ajouterSouvenir(P.id, "Une décision à retenir"))}
@@ -494,7 +494,7 @@ document.addEventListener("click", async ev => {
   if (b = c("[data-es-projet-depuis]")) return formProjet(null, b.dataset.esProjetDepuis);
   if (c("[data-es-nouveau]")) return formProjet(null);
   if (c("[data-es-annonce]")) return conf.importActif === false ? B.ouvrirImport() : C.avecCompte("import");
-  if (b = c("[data-es-plus]")) return ouvrirMenu(b, [["Analyser une annonce", () => conf.importActif === false ? B.ouvrirImport() : C.avecCompte("import")]].concat(B.simulations().some(s => s.affichee) ? [["Parler de ma simulation", () => { if (!A.parlerSimulation()) B.toast("Cette simulation n'est pas encore complète."); A.viser(); }]] : [], conf.catalogueActif ? [["Trouver un bien", () => C.avecCompte("recherche")]] : []));
+  if (b = c("[data-es-plus]")) return ouvrirMenu(b, [["Analyser une annonce", () => conf.importActif === false ? B.ouvrirImport() : C.avecCompte("import")]].concat(B.simulations().some(s => s.affichee) ? [["Parler de ma simulation", () => { if (!A.parlerSimulation()) B.toast("Cette simulation n'est pas encore complète."); A.viser(); }]] : [], F ? [["Suivre le prix d'un bien", () => F.ajouter()]] : [], conf.catalogueActif ? [["Trouver un bien", () => C.avecCompte("recherche")]] : []));
   if (!c("#es-page")) return;
   message = "";
   if (c("[data-es-relire]")) { etat = "vide"; return preparer(route); }
@@ -558,7 +558,7 @@ document.addEventListener("click", ev => { if (ici() && ev.target.closest && ev.
 
 C.ecrans.espace = { titre: "Votre espace immobilier", ouvrir: () => { B.fermer(); aller("tableau"); } };
 C.ecrans.assistant = { titre: "Assistant immobilier", ouvrir: () => { B.fermer(); if (ici()) { etat = "vide"; preparer(route.page === "discussion" ? route : { page: "discussion", id: "", sous: "" }); } else ouvrirVolet(); } };
-racine.BilanEspace = { aller, route: () => route };
+racine.BilanEspace = { aller, route: () => route, demander, menu: ouvrirMenu };
 let der = null; try { der = localStorage.getItem(PAGE); } catch (e) {}
 const depart = lireRoute(location.hash) || (/^#./.test(location.hash) ? null : lireRoute(der === "espace" ? "#/tableau" : der) || (C.connu() || conf.demo ? { page: "tableau", id: "", sous: "" } : null)); // un lien partagé ou un retour de connexion garde sa page
 if (depart && depart.page !== "simulateur") { noterAdresse(depart, true); montrer(depart); }

@@ -19,3 +19,7 @@ import_map = "./functions/assistant/deno.json"
 [functions.cle-ia]
 verify_jwt = true
 import_map = "./functions/cle-ia/deno.json"
+
+[functions.portefeuille]
+verify_jwt = true
+import_map = "./functions/portefeuille/deno.json"
