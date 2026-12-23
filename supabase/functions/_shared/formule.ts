@@ -1,5 +1,5 @@
 // Ce que la formule d'un compte permet. Les limites sont dans la table « formules » ; rien n'est décidé dans le navigateur.
-export interface Droits { id: string; nom: string; projets_max: number; favoris_max: number; alertes_max: number; recherche: boolean }
+export interface Droits { id: string; nom: string; projets_max: number; favoris_max: number; alertes_max: number; recherche: boolean; cle_perso: boolean }
 
 // deno-lint-ignore no-explicit-any
 export async function lireDroits(admin: { rpc(nom: string, p: Record<string, unknown>): any }, user: string): Promise<Droits> {

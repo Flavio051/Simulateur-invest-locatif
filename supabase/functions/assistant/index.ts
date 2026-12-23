@@ -1,5 +1,6 @@
 import { lireDroits } from "../_shared/formule.ts";
-import { choisirIA } from "../_shared/ia-choix.ts";
+import { iaDuCompte } from "../_shared/cle.ts";
+import { choisirIA, iaPerso } from "../_shared/ia-choix.ts";
 import { liste } from "../_shared/porte.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
 import { converser } from "./modele.ts";
@@ -26,8 +27,9 @@ Deno.serve((req) => traiter(req, {
   }).select(COLONNES))[0] ?? null,
   effacerMessages: async (user, projet) => { ok(await admin.from("messages").delete().eq("user_id", user).eq("projet_id", projet)); },
   supprimer: async (user, projet) => { ok(await admin.from("projets").delete().eq("user_id", user).eq("id", projet)); },
-  reserver: async (user) => ok(await admin.rpc("reserver_echange", { p_user: user, p_max_compte: +(env("MESSAGES_COMPTE_JOUR") || 60), p_max_total: +(env("MESSAGES_TOTAL_JOUR") || 200) })),
+  reserver: async (user, perso) => ok(perso ? await admin.rpc("reserver_perso", { p_user: user, p_genre: "message" }) : await admin.rpc("reserver_echange", { p_user: user, p_max_compte: +(env("MESSAGES_COMPTE_JOUR") || 60), p_max_total: +(env("MESSAGES_TOTAL_JOUR") || 200) })),
   terminer: async (id, statut, s) => { ok(await admin.from("echanges_ia").update({ statut, modele: s?.modele ?? null, jetons_entree: s?.entree ?? null, jetons_sortie: s?.sortie ?? null }).eq("id", id)); },
   annuler: async (id) => { ok(await admin.from("echanges_ia").delete().eq("id", id)); },
+  perso: async (user) => { const x = await iaDuCompte(admin, user, iaPerso(env)); return x && ((e) => converser(x, e)); },
   converser: ia && ((e) => converser(ia, e)),
 }));

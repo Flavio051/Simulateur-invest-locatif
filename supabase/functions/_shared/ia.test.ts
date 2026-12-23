@@ -133,3 +133,39 @@ Deno.test("import : quota épuisé non décompté, accès de test, IA pas encore
   assert.equal((await banc(g.ia({ payant: true }), { testeurs: [] }).go()).statut, 200, "palier payant : ouvert à tous les comptes");
   assert.equal((await banc(g.ia(), { extraire: null }).go()).statut, 503);
 });
+
+// OpenAI et clés personnelles
+import { openai } from "./ia-openai.ts";
+const faux = (r: Response | Error, vu: Appel[] = []) => openai({ cle: "sk-test", modele: "gpt-6.2-sol", fetch: ((u: string, o: RequestInit) => { vu.push({ url: u, cle: new Headers(o.headers).get("authorization"), corps: JSON.parse(String(o.body)) }); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r); }) as unknown as typeof fetch });
+const dit = (content: unknown[], x = {}) => Response.json({ status: "completed", model: "gpt-6.2-sol", output: [{ type: "reasoning", summary: [] }, { type: "message", role: "assistant", content }], usage: { input_tokens: 90, output_tokens: 20 }, ...x });
+const ko = (status: number, code: string) => Response.json({ error: { code, message: "secret" } }, { status });
+Deno.test("OpenAI : forme de la demande et lecture de la réponse", async () => {
+  const vu: Appel[] = [], s = await faux(dit([{ type: "output_text", text: '{"a":1}' }]), vu).generer({ ...D, fichiers: [{ type: "application/pdf", data: "JVBERi0=" }, { type: "image/png", data: "AAAA" }] }), c = vu[0].corps;
+  assert.deepEqual(s, { brut: { a: 1 }, modele: "gpt-6.2-sol", entree: 90, sortie: 20 }); assert.equal(vu[0].cle, "Bearer sk-test"); assert.doesNotMatch(JSON.stringify(c), /sk-test/);
+  assert.equal(c.store, false); assert.equal(c.max_output_tokens, 500); assert.deepEqual(c.reasoning, { effort: "low" }); assert.deepEqual(c.text.format, { type: "json_schema", name: "reponse", schema: { type: "object" }, strict: true });
+  assert.deepEqual(c.input, [{ role: "system", content: "Consigne" }, { role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: [{ type: "input_file", filename: "annonce.pdf", file_data: "data:application/pdf;base64,JVBERi0=" }, { type: "input_image", image_url: "data:image/png;base64,AAAA" }, { type: "input_text", text: "c" }] }]);
+});
+Deno.test("OpenAI : refus, coupure, crédit épuisé et clé refusée", async () => {
+  await assert.rejects(faux(dit([{ type: "refusal", refusal: "non" }])).generer(D), (e) => e instanceof Illisible && e.conso.entree === 90);
+  await assert.rejects(faux(dit([], { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } })).generer(D), (e) => e instanceof Illisible && e.message === "max_output_tokens");
+  await assert.rejects(faux(ko(401, "invalid_api_key")).generer(D), (e) => e instanceof CleRefusee && !/secret/.test(e.message)); await assert.rejects(faux(ko(404, "model_not_found")).generer(D), CleRefusee);
+  await assert.rejects(faux(ko(429, "credit_balance_exhausted")).generer(D), (e) => e instanceof Epuise && e.periode === "jour"); await assert.rejects(faux(ko(429, "slow_down")).generer(D), (e) => e instanceof Epuise && e.periode === "minute");
+  await assert.rejects(faux(ko(503, "server_is_overloaded")).generer(D), Surcharge); await assert.rejects(faux(new TypeError("coupure")).generer(D), Surcharge); await assert.rejects(faux(ko(400, "invalid_request_error")).generer(D), /^Error: openai 400/);
+});
+Deno.test("nos schémas de réponse respectent les règles d'OpenAI : tout est requis, rien en plus", async () => {
+  // deno-lint-ignore no-explicit-any
+  const voir = (s: any) => { if (s.type === "object") { assert.equal(s.additionalProperties, false); assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort()); Object.values(s.properties).forEach(voir); } if (s.items) voir(s.items); (s.anyOf || []).forEach(voir); };
+  voir((await import("./annonce.ts")).SCHEMA); voir((await import("../assistant/modele.ts")).SCHEMA);
+});
+Deno.test("clé personnelle : utilisée à la place de celle du site, décomptée à part, sans repli en cas d'échec", async () => {
+  const j: unknown[] = [], site = () => { j.push("site"); return Promise.reject(new Error()); };
+  const suite = (perso: () => Promise<never>) => ({ ...memoire(), converser: site, perso: () => Promise.resolve(perso), reserver: (_u: string, p?: boolean) => { j.push(p); return Promise.resolve({ ok: true, id: "e1" }); }, annuler: () => { j.push("annule"); return Promise.resolve(); } });
+  for (const [e, mot] of [[new CleRefusee("x"), /clé personnelle.*Mon compte/], [new Epuise("jour"), /crédit épuisé/]] as const) {
+    j.length = 0; const s = suite(() => Promise.reject(e)), o = await (await traiter(post({ action: "ouvrir" }), s)).json(), r = await (await traiter(post({ action: "message", projet: o.projet.id, texte: "Bonjour" }), s)).json();
+    assert.equal(r.erreur.code, "perso"); assert.match(r.erreur.message, mot); assert.deepEqual(j, [true, "annule"]);
+  }
+  const imp = { origines: ["https://site.fr"], testeurs: [], utilisateur: () => Promise.resolve({ id: "z", email: "z@exemple.fr" }), testSeul: true, extraire: site, lireLien: null, terminer: () => Promise.resolve(), annuler: () => { j.push("annule"); return Promise.resolve(); }, reserver: (_u: string, p?: boolean) => { j.push(p); return Promise.resolve({ ok: true, id: "e1" }); } } as unknown as Import;
+  j.length = 0; assert.equal((await importer(post({ texte: ANNONCE }), imp)).status, 403, "hors phase de test"); assert.deepEqual(j, []);
+  const a = await importer(post({ texte: ANNONCE }), { ...imp, perso: () => Promise.resolve(() => Promise.resolve({ brut: LECTURE, modele: "m", entree: 1, sortie: 1 })) }); assert.equal(a.status, 200); assert.deepEqual(j, [true]);
+  assert.equal((await importer(post({ texte: ANNONCE }), { ...imp, perso: () => Promise.reject(new Error("cle 57014")) })).status, 503);
+});

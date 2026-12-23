@@ -32,6 +32,7 @@ export function anthropic(client: Anthropic, model: string): Fournisseur {
       if (e instanceof Anthropic.RateLimitError) throw new Epuise("minute");
       if (e instanceof Anthropic.InternalServerError || e instanceof Anthropic.APIConnectionError) throw new Surcharge("anthropic " + (e.status ?? "injoignable"));
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new CleRefusee("anthropic " + e.status);
+      if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) throw new Epuise("jour");
       throw e;
     }),
   };

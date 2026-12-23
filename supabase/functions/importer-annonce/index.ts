@@ -1,5 +1,6 @@
 import { lireLien } from "../_shared/catalogue.ts";
-import { choisirIA } from "../_shared/ia-choix.ts";
+import { iaDuCompte } from "../_shared/cle.ts";
+import { choisirIA, iaPerso } from "../_shared/ia-choix.ts";
 import { liste } from "../_shared/porte.ts";
 import { admin, env, utilisateur } from "../_shared/serveur.ts";
 import { extraire } from "./modele.ts";
@@ -12,8 +13,8 @@ Deno.serve((req) => traiter(req, {
   origines: liste(env("ORIGINES_AUTORISEES")),
   testeurs: liste(env("TESTEURS_CATALOGUE")),
   utilisateur,
-  reserver: async (user) => {
-    const { data, error } = await admin.rpc("reserver_analyse", { p_user: user, p_plafond_jour: +(env("PLAFOND_ANALYSES_JOUR") || 30) });
+  reserver: async (user, perso) => {
+    const { data, error } = perso ? await admin.rpc("reserver_perso", { p_user: user, p_genre: "analyse" }) : await admin.rpc("reserver_analyse", { p_user: user, p_plafond_jour: +(env("PLAFOND_ANALYSES_JOUR") || 30) });
     if (error) throw new Error("quota " + error.code);
     return data;
   },
@@ -25,6 +26,7 @@ Deno.serve((req) => traiter(req, {
     const { error } = await admin.from("analyses_ia").delete().eq("id", id);
     if (error) console.error("annuler", error.code);
   },
+  perso: async (user) => { const x = await iaDuCompte(admin, user, iaPerso(env)); return x && ((e) => extraire(x, e)); },
   testSeul: !!ia?.testSeul,
   extraire: ia && ((e) => extraire(ia, e)),
   lireLien: cleCatalogue ? (lien) => lireLien(lien, cleCatalogue) : null,
